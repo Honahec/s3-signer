@@ -29,6 +29,18 @@ export interface PublicOssProfile {
   updatedAt: string;
 }
 
+export interface PublicApiKey {
+  id: string;
+  name: string;
+  keyPrefix: string;
+  profileId: string | null;
+  profileName: string | null;
+  profileDisabledAt: string | null;
+  expiresAt: string | null;
+  lastUsedAt: string | null;
+  createdAt: string;
+}
+
 export interface ProfileSnapshot {
   name: string;
   endpoint: string;

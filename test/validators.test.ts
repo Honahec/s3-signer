@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { ARCHIVE_LAYOUTS } from "@/lib/archive-layout";
 import {
+  createApiKeySchema,
+  createV1ArchiveSchema,
+  createV1LinkSchema,
   createArchiveSchema,
   createLinkSchema,
   createProfileSchema,
@@ -8,6 +11,14 @@ import {
 } from "@/lib/validators";
 
 describe("validators", () => {
+  it.each([
+    [createApiKeySchema, { name: "ci", profile: "release" }],
+    [createV1LinkSchema, { objectKey: "file", profileId: "release" }],
+    [createV1ArchiveSchema, { objectKeys: ["file"], profileId: "release" }],
+  ] as const)("rejects a misplaced profile selector", (schema, payload) => {
+    expect(schema.safeParse(payload).success).toBe(false);
+  });
+
   it("accepts S3-compatible OSS profile input", () => {
     const result = createProfileSchema.parse({
       name: "Aliyun Hangzhou",
