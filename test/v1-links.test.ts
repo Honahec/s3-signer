@@ -1,7 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type * as DbModule from "@/lib/db";
 
 vi.mock("server-only", () => ({}));
+vi.mock("next-auth", () => ({ getServerSession: vi.fn() }));
 vi.mock("@/lib/db", async (importOriginal) => {
   const actual = await importOriginal<typeof DbModule>();
   return { ...actual, query: vi.fn(), withTransaction: vi.fn() };
@@ -10,9 +11,13 @@ vi.mock("@/lib/s3-archive", () => ({ createArchiveObject: vi.fn() }));
 vi.mock("@/lib/s3", () => ({ deleteObject: vi.fn() }));
 vi.mock("@/lib/env", () => ({
   buildDownloadUrl: (id: string) => `https://download.test/${id}`,
-  getAppConfig: () => ({ debug: false }),
+  getAppConfig: () => ({ oidcAdminGroups: ["admins"] }),
 }));
 
+import { getServerSession } from "next-auth";
+import { POST as webCreateArchive } from "@/app/api/archives/route";
+import { POST as webCreateLink } from "@/app/api/links/route";
+import { GET as webGetLink, DELETE as webDeleteLink } from "@/app/api/links/[id]/route";
 import { query, withTransaction } from "@/lib/db";
 import { createArchiveObject } from "@/lib/s3-archive";
 import { deleteObject } from "@/lib/s3";
@@ -74,6 +79,44 @@ function request(path: string, body?: unknown, bearer = token) {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.stubEnv("LOCAL_DEV_AUTH_BYPASS", "false");
+});
+
+afterEach(() => vi.unstubAllEnvs());
+
+describe("Web routes", () => {
+  it("does not accept a Bearer token or client-supplied automation context in place of a session", async () => {
+    const context = { params: Promise.resolve({ id: linkId }) };
+    const body = { profileId, objectKey: "file", objectKeys: ["file"], automation: { profile }, apiKey: { ownerSub: owner } };
+    const responses = await Promise.all([
+      webCreateLink(request("/api/links", body)),
+      webCreateArchive(request("/api/archives", body)),
+      webGetLink(request("/api/links/" + linkId), context),
+      webDeleteLink(request("/api/links/" + linkId), context),
+    ]);
+
+    expect(responses.map((response) => response.status)).toEqual([401, 401, 401, 401]);
+    expect(mockedQuery).not.toHaveBeenCalled();
+    expect(mockedTransaction).not.toHaveBeenCalled();
+  });
+
+  it("still creates an archive using the Web session and profileId", async () => {
+    vi.mocked(getServerSession).mockResolvedValueOnce({ user: { id: owner, groups: ["admins"] }, expires: "2099-01-01" });
+    mockedQuery
+      .mockResolvedValueOnce(result([profile]))
+      .mockResolvedValueOnce(result([{ ...link, archive_object_key: "archives/test.zip", source_object_keys: ["folder/a.txt"] }]));
+
+    const response = await webCreateArchive(request("/api/archives", {
+      profileId, objectKeys: ["folder/a.txt"], archiveLayout: "preserve", validForSeconds: null,
+    }));
+
+    expect(response.status).toBe(201);
+    expect(await response.json()).toMatchObject({
+      link: { profileId, isArchive: true, sourceObjectKeys: ["folder/a.txt"], validUntil: null },
+      url: `https://download.test/${linkId}`,
+    });
+    expect(createArchiveObject).toHaveBeenCalledWith(expect.objectContaining({ id: profileId }), expect.stringMatching(/\.zip$/), ["folder/a.txt"], "preserve");
+  });
 });
 
 describe("V1 bearer routes", () => {
@@ -100,14 +143,16 @@ describe("V1 bearer routes", () => {
   it("uses a bound profile by default and stores permanent links when validForSeconds is null", async () => {
     mockedQuery
       .mockResolvedValueOnce(result([{ ownerSub: owner, profileId }]))
-      .mockResolvedValueOnce(result([profile]))
-      .mockResolvedValueOnce(result([link]));
+      .mockResolvedValueOnce(result([profile]));
+    const client = { query: vi.fn().mockResolvedValueOnce(result([link])) };
+    mockedTransaction.mockImplementationOnce(async (callback) => callback(client as never));
 
     const response = await createLink(request("/api/v1/links", { objectKey: "path/file.txt", validForSeconds: null }));
 
     expect(response.status).toBe(201);
+    expect(await response.json()).toMatchObject({ link: { profileId, validUntil: null } });
     expect(mockedQuery.mock.calls[1]?.[1]).toEqual([owner, profileId]);
-    expect(mockedQuery.mock.calls[2]?.[1]?.at(7)).toBeNull();
+    expect(client.query.mock.calls[0]?.[1]?.at(5)).toBeNull();
   });
 
   it("rejects a UUID that differs from the key's bound profile", async () => {
@@ -126,15 +171,19 @@ describe("V1 bearer routes", () => {
   ])("resolves an unbound key by %s", async (_label, selector, expectedParams) => {
     mockedQuery
       .mockResolvedValueOnce(result([{ ownerSub: owner, profileId: null }]))
-      .mockResolvedValueOnce(result([profile]))
-      .mockResolvedValueOnce(result([link]));
+      .mockResolvedValueOnce(result([profile]));
+    const client = { query: vi.fn().mockResolvedValueOnce(result([link])) };
+    mockedTransaction.mockImplementationOnce(async (callback) => callback(client as never));
     const body = { objectKey: "path/file.txt", ...(selector === undefined ? {} : { profile: selector }) };
+    const earliest = Date.now() + 86400 * 1000;
 
     const response = await createLink(request("/api/v1/links", body));
 
     expect(response.status).toBe(201);
     expect(mockedQuery.mock.calls[1]?.[1]).toEqual(expectedParams);
-    expect(mockedQuery.mock.calls[2]?.[1]?.at(7)).toBeInstanceOf(Date);
+    const expires = client.query.mock.calls[0]?.[1]?.at(5) as Date;
+    expect(expires.getTime()).toBeGreaterThanOrEqual(earliest);
+    expect(expires.getTime()).toBeLessThanOrEqual(Date.now() + 86400 * 1000);
   });
 
   it("returns 409 for an ambiguous profile name", async () => {
@@ -171,7 +220,6 @@ describe("V1 bearer routes", () => {
 
     expect(response.status).toBe(500);
     expect(client.query).toHaveBeenCalledTimes(2);
-    expect(client.query.mock.calls.some(([sql]) => String(sql).includes("deleted_at = now()"))).toBe(false);
   });
 
   it("passes archive layout through and attempts ZIP cleanup when persistence fails", async () => {

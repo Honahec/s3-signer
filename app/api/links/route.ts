@@ -1,10 +1,12 @@
 import { NextResponse } from "next/server";
-import { jsonError, readJson } from "@/lib/api";
+import { randomUUID } from "crypto";
+import type { z } from "zod";
+import { HttpError, jsonError } from "@/lib/api";
 import { requireUser } from "@/lib/auth";
-import { mapLink, query } from "@/lib/db";
-import { requireActiveProfile } from "@/lib/link-profiles";
-import { createLink } from "@/lib/links";
+import { mapLink, mapProfile, query, withTransaction } from "@/lib/db";
+import { buildDownloadUrl } from "@/lib/env";
 import { publicLink } from "@/lib/serializers";
+import type { OssProfile } from "@/lib/types";
 import { createLinkSchema } from "@/lib/validators";
 
 export const runtime = "nodejs";
@@ -32,13 +34,71 @@ export async function GET() {
   }
 }
 
-export async function POST(request: Request) {
+export async function POST(request: Request, context?: {
+  params?: Promise<unknown>;
+  automation?: {
+    profile: OssProfile;
+    payload: z.infer<typeof createLinkSchema>;
+  };
+}) {
   try {
-    const user = await requireUser();
-    const payload = createLinkSchema.parse(await readJson(request));
-    const profile = await requireActiveProfile(user.id, payload.profileId);
-    return NextResponse.json(await createLink(profile, payload), { status: 201 });
+    const { automation } = context ?? {};
+    const ownerSub = automation?.profile.ownerSub ?? (await requireUser()).id;
+    const payload = automation?.payload ?? createLinkSchema.parse(await request.json());
+
+    const link = await withTransaction(async (client) => {
+      let profile = automation?.profile;
+      if (!profile) {
+        const profileResult = await client.query(
+          "SELECT * FROM oss_profiles WHERE id = $1 AND owner_sub = $2 AND disabled_at IS NULL",
+          [payload.profileId, ownerSub]
+        );
+        if (profileResult.rowCount === 0) {
+          throw new HttpError(404, "OSS profile not found");
+        }
+        profile = mapProfile(profileResult.rows[0]);
+      }
+
+      const validUntil =
+        payload.validForSeconds === null
+          ? null
+          : new Date(Date.now() + payload.validForSeconds * 1000);
+      const result = await client.query(
+        `INSERT INTO download_links (
+          id, owner_sub, oss_profile_id, profile_snapshot, object_key,
+          valid_until, max_downloads, download_filename
+        )
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+        RETURNING *`,
+        [
+          randomUUID(),
+          ownerSub,
+          profile.id,
+          {
+            name: profile.name,
+            endpoint: profile.endpoint,
+            region: profile.region,
+            bucket: profile.bucket,
+            forcePathStyle: profile.forcePathStyle,
+          },
+          payload.objectKey,
+          validUntil,
+          payload.maxDownloads ?? null,
+          payload.downloadFilename || null,
+        ]
+      );
+
+      return mapLink(result.rows[0]);
+    });
+
+    return NextResponse.json(
+      { link: publicLink(link), url: buildDownloadUrl(link.id) },
+      { status: 201 }
+    );
   } catch (error) {
+    if (error instanceof SyntaxError) {
+      return jsonError(new HttpError(400, "Invalid JSON"));
+    }
     return jsonError(error);
   }
 }

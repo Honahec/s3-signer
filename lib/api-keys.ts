@@ -75,13 +75,18 @@ export async function revokeApiKey(ownerSub: string, id: string) {
   }
 }
 
+export interface ApiKeyScope {
+  ownerSub: string;
+  profileId: string | null;
+}
+
 export async function requireApiKey(request: Request) {
   const token = /^Bearer +(s3s_[A-Za-z0-9_-]{43})$/i.exec(request.headers.get("authorization") ?? "")?.[1];
   if (!token) {
     throw new HttpError(401, "Invalid or missing API key");
   }
 
-  const { rows: [key] } = await query<{ ownerSub: string; profileId: string | null }>(
+  const { rows: [key] } = await query<ApiKeyScope>(
     `UPDATE api_keys SET last_used_at = clock_timestamp()
      WHERE key_hash = $1 AND revoked_at IS NULL
        AND (expires_at IS NULL OR expires_at > clock_timestamp())
