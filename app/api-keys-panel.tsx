@@ -97,18 +97,11 @@ export function ApiKeysPanel({
     profileId === UNBOUND
       ? null
       : (profiles.find((profile) => profile.id === profileId) ?? null);
-  const effectiveProfileId = selectedProfile ? profileId : UNBOUND;
-
-  function openCreateDialog() {
-    if (!selectedProfile && profileId !== UNBOUND) {
-      setProfileId(UNBOUND);
-    }
-    setCreateOpen(true);
-  }
+  const profileUnavailable = profileId !== UNBOUND && !selectedProfile;
 
   async function createKey(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (creating) return;
+    if (creating || profileUnavailable) return;
     setCreating(true);
     try {
       const data = await api<{ key: PublicApiKey; token: string }>(
@@ -117,7 +110,7 @@ export function ApiKeysPanel({
           method: "POST",
           body: JSON.stringify({
             name: name.trim(),
-            ...(effectiveProfileId !== UNBOUND && { profileId: effectiveProfileId }),
+            ...(profileId !== UNBOUND && { profileId }),
             ...(validForSeconds !== "Permanent" && {
               expiresInSeconds: Number(validForSeconds),
             }),
@@ -171,7 +164,7 @@ export function ApiKeysPanel({
             Bearer tokens for programmatic access to the v1 API.
           </CardDescription>
           <CardAction>
-            <Button type="button" onClick={openCreateDialog} disabled={loading}>
+            <Button type="button" onClick={() => setCreateOpen(true)} disabled={loading}>
               <PlusIcon data-icon="inline-start" />
               Create key
             </Button>
@@ -249,10 +242,10 @@ export function ApiKeysPanel({
               </Field>
               <Field>
                 <FieldLabel id="api-key-profile">Profile</FieldLabel>
-                <Select value={effectiveProfileId} onValueChange={(value) => setProfileId(value ?? UNBOUND)}>
+                <Select value={profileId} onValueChange={(value) => value !== null && setProfileId(value)}>
                   <SelectTrigger className="w-full" aria-labelledby="api-key-profile">
                     <SelectValue>
-                      {selectedProfile ? selectedProfile.name : "Any enabled profile"}
+                      {selectedProfile?.name ?? (profileUnavailable ? "Unavailable profile" : "Any enabled profile")}
                     </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
@@ -262,13 +255,17 @@ export function ApiKeysPanel({
                     ))}
                   </SelectContent>
                 </Select>
-                <FieldDescription>Leave unbound to choose any profile you own when using the API. If omitted in a request, your default profile is used.</FieldDescription>
+                <FieldDescription>
+                  {profileUnavailable
+                    ? "This profile is no longer available. Choose a profile to continue."
+                    : "An unbound key can use any of your enabled profiles."}
+                </FieldDescription>
               </Field>
               <ValidityField value={validForSeconds} onValueChange={setValidForSeconds} />
             </FieldGroup>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setCreateOpen(false)} disabled={creating}>Cancel</Button>
-              <Button type="submit" disabled={creating || !name.trim()}>
+              <Button type="submit" disabled={creating || profileUnavailable || !name.trim()}>
                 {creating && <Loader2Icon className="animate-spin" data-icon="inline-start" />} Create
               </Button>
             </DialogFooter>

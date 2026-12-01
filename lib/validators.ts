@@ -71,13 +71,15 @@ const v1LinkOptions = {
 
 export const createV1LinkSchema = createLinkSchema
   .omit({ profileId: true })
-  .extend(v1LinkOptions);
+  .extend(v1LinkOptions)
+  .strict();
 
 export const createV1ArchiveSchema = createArchiveSchema
   .omit({ profileId: true })
-  .extend(v1LinkOptions);
+  .extend(v1LinkOptions)
+  .strict();
 
-export const createApiKeySchema = z.object({
+export const createApiKeySchema = z.strictObject({
   name: z.string().trim().min(1).max(80),
   profileId: z.uuid().optional(),
   expiresInSeconds: z.number().int().positive().optional(),
