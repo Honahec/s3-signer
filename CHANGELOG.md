@@ -5,17 +5,13 @@
 ### English
 
 - Confirm link deletion and profile disabling in keyboard-accessible dialogs. The ZIP form shows activity while the archive is being created.
-
 - Stream ZIP64 archives and upload small archives in one storage request.
-
 - Add automated application checks, dependency reviews and runtime image scanning. See the development guide for the pnpm release workflow.
 
 ### 中文
 
 - 删除链接和停用配置支持键盘确认；ZIP 表单在实际创建归档期间显示忙碌状态。
-
 - 支持流式 ZIP64 归档，小归档只需一次存储上传请求。
-
 - 增加自动化应用检查、依赖审查和运行镜像扫描。pnpm 发版流程见开发指南。
 
 ## v2.2.0
