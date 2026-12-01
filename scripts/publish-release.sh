@@ -13,7 +13,9 @@ for tag in "${aliases[@]}"; do
   docker tag s3-signer:candidate "$IMAGE_NAME:$tag"
   docker push "$IMAGE_NAME:$tag"
 done
-digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE_NAME:$version")
+digest=$(docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$IMAGE_NAME:$version" |
+  awk -v prefix="$IMAGE_NAME@sha256:" 'index($0, prefix) == 1 { print; exit }')
+test -n "$digest"
 printf '\nImage: `%s`\n' "$digest" >> "$RUNNER_TEMP/notes.md"
 cat "$RUNNER_TEMP/notes.md" >> "$GITHUB_STEP_SUMMARY"
 if ! gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then

@@ -3,7 +3,7 @@
 Use Node 24 and the pnpm version in package.json. From the repository root run:
 
 ```sh
-corepack enable
+npm install --global "$(node -p 'require("./package.json").packageManager')"
 pnpm install --frozen-lockfile
 pnpm check
 ```
