@@ -22,7 +22,7 @@ interface SigningProfile {
   encryptedSessionToken: string | null;
 }
 
-function createClient(profile: SigningProfile) {
+export function createS3Client(profile: SigningProfile) {
   const secretAccessKey = decryptSecret(profile.encryptedSecretAccessKey);
   if (!secretAccessKey) {
     throw new Error("OSS profile secret is unavailable");
@@ -43,7 +43,7 @@ function createClient(profile: SigningProfile) {
 }
 
 export async function testProfile(profile: OssProfile) {
-  const client = createClient(profile);
+  const client = createS3Client(profile);
   await client.send(new HeadBucketCommand({ Bucket: profile.bucket }));
 }
 
@@ -51,7 +51,7 @@ export async function listObjects(
   profile: OssProfile,
   options: { query?: string; continuationToken?: string }
 ) {
-  const client = createClient(profile);
+  const client = createS3Client(profile);
   const query = options.query?.trim().toLowerCase() ?? "";
   const maxMatches = 100;
   const maxPages = query ? 20 : 1;
@@ -107,7 +107,7 @@ export async function signDownloadUrl(
   objectKey: string,
   downloadFilename?: string | null
 ) {
-  const client = createClient({
+  const client = createS3Client({
     ...snapshot,
     accessKeyId: profile.accessKeyId,
     encryptedSecretAccessKey: profile.encryptedSecretAccessKey,
@@ -138,7 +138,7 @@ export async function deleteObject(
   >,
   objectKey: string
 ) {
-  const client = createClient(profile);
+  const client = createS3Client(profile);
   await client.send(
     new DeleteObjectCommand({
       Bucket: profile.bucket,

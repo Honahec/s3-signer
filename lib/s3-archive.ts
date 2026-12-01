@@ -3,41 +3,11 @@ import "server-only";
 import { GetObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { Readable } from "node:stream";
 import { buildArchiveEntryNames } from "@/lib/archive-entry-names";
-import { decryptSecret } from "@/lib/crypto";
+import { createS3Client } from "@/lib/s3";
 import type { ArchiveLayout } from "@/lib/archive-layout";
 import type { OssProfile } from "@/lib/types";
-import { uploadStreamMultipart } from "@/lib/s3-multipart";
+import { Upload } from "@aws-sdk/lib-storage";
 import { createStoredZipStream, sanitizeZipEntryName } from "@/lib/zip";
-
-interface SigningProfile {
-  readonly endpoint: string;
-  readonly region: string;
-  readonly bucket: string;
-  readonly forcePathStyle: boolean;
-  readonly accessKeyId: string;
-  readonly encryptedSecretAccessKey: string;
-  readonly encryptedSessionToken: string | null;
-}
-
-function createNodeClient(profile: SigningProfile) {
-  const secretAccessKey = decryptSecret(profile.encryptedSecretAccessKey);
-  if (!secretAccessKey) {
-    throw new Error("OSS profile secret is unavailable");
-  }
-
-  const sessionToken = decryptSecret(profile.encryptedSessionToken);
-
-  return new S3Client({
-    region: profile.region,
-    endpoint: profile.endpoint,
-    forcePathStyle: profile.forcePathStyle,
-    credentials: {
-      accessKeyId: profile.accessKeyId,
-      secretAccessKey,
-      sessionToken,
-    },
-  });
-}
 
 export async function createArchiveObject(
   profile: OssProfile,
@@ -45,7 +15,7 @@ export async function createArchiveObject(
   objectKeys: readonly string[],
   layout: ArchiveLayout
 ) {
-  const client = createNodeClient(profile);
+  const client = createS3Client(profile);
   const entryNames = buildArchiveEntryNames(objectKeys, layout);
   const zip = createStoredZipStream(
     objectKeys.map((objectKey, index) => ({
@@ -54,15 +24,17 @@ export async function createArchiveObject(
     }))
   );
 
-  await uploadStreamMultipart(
-    client,
-    {
-      bucket: profile.bucket,
-      key: archiveKey,
-      contentType: "application/zip",
-    },
-    zip
-  );
+  try {
+    await new Upload({
+      client,
+      params: { Bucket: profile.bucket, Key: archiveKey, ContentType: "application/zip", Body: zip },
+      partSize: 8 * 1024 * 1024,
+      queueSize: 1,
+    }).done();
+  } finally {
+    zip.destroy();
+    client.destroy();
+  }
 }
 
 async function getObjectBody(
