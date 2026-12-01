@@ -1,3 +1,4 @@
+import { rejectImplicitMethods } from "@/lib/http-methods";
 import { NextResponse } from "next/server";
 import { HttpError } from "@/lib/api";
 import { withTransaction } from "@/lib/db";
@@ -5,6 +6,7 @@ import { signDownloadUrl } from "@/lib/s3";
 import type { ProfileSnapshot } from "@/lib/types";
 
 export const runtime = "nodejs";
+export const { HEAD, OPTIONS } = rejectImplicitMethods("GET");
 
 interface RouteContext {
   params: Promise<{ id: string }>;

@@ -1,3 +1,4 @@
+import { rejectImplicitMethods } from "@/lib/http-methods";
 import { NextResponse } from "next/server";
 import { jsonError, readJson } from "@/lib/api";
 import { createApiKey, listApiKeys } from "@/lib/api-keys";
@@ -5,6 +6,7 @@ import { requireSessionUser } from "@/lib/auth";
 import { createApiKeySchema } from "@/lib/validators";
 
 export const runtime = "nodejs";
+export const { HEAD, OPTIONS } = rejectImplicitMethods("GET, POST");
 
 export async function GET() {
   try {

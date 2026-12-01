@@ -1,5 +1,7 @@
 # API keys and automation
 
+Application endpoints, including authentication and public downloads, accept only GET and/or POST. Other methods receive HTTP 405. Use GET to check health. A HEAD request to a download link does not consume a download.
+
 Open **API Key** in the signed-in dashboard to create, copy, or revoke a key.
 You can bind it to one OSS profile or set an expiration. Save the `s3s_…` token
 when you create it; the dashboard only shows its prefix after that.

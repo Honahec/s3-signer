@@ -1,3 +1,4 @@
+import { rejectImplicitMethods } from "@/lib/http-methods";
 import { NextResponse } from "next/server";
 import { randomUUID } from "crypto";
 import { HttpError, jsonError } from "@/lib/api";
@@ -8,6 +9,7 @@ import { publicProfile } from "@/lib/serializers";
 import { createProfileSchema } from "@/lib/validators";
 
 export const runtime = "nodejs";
+export const { HEAD, OPTIONS } = rejectImplicitMethods("GET, POST");
 
 export async function GET() {
   try {

@@ -1,9 +1,11 @@
+import { rejectImplicitMethods } from "@/lib/http-methods";
 import { NextResponse } from "next/server";
 import { jsonError, requireJsonContentType } from "@/lib/api";
 import { requireUser } from "@/lib/auth";
 import { deleteLink } from "@/lib/link-management";
 
 export const runtime = "nodejs";
+export const { HEAD, OPTIONS } = rejectImplicitMethods("POST");
 
 type RouteContext = { params: Promise<{ id: string }> };
 

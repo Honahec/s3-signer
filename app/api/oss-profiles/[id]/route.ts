@@ -1,3 +1,4 @@
+import { rejectImplicitMethods } from "@/lib/http-methods";
 import { NextResponse } from "next/server";
 import { HttpError, jsonError, requireJsonContentType } from "@/lib/api";
 import { requireUser } from "@/lib/auth";
@@ -7,6 +8,7 @@ import { publicProfile } from "@/lib/serializers";
 import { updateProfileSchema } from "@/lib/validators";
 
 export const runtime = "nodejs";
+export const { HEAD, OPTIONS } = rejectImplicitMethods("POST");
 
 interface RouteContext {
   params: Promise<{ id: string }>;

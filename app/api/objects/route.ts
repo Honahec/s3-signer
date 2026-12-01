@@ -1,3 +1,4 @@
+import { rejectImplicitMethods } from "@/lib/http-methods";
 import { NextResponse } from "next/server";
 import { HttpError, jsonError } from "@/lib/api";
 import { requireUser } from "@/lib/auth";
@@ -6,6 +7,7 @@ import { listObjects } from "@/lib/s3";
 import { listObjectsSchema } from "@/lib/validators";
 
 export const runtime = "nodejs";
+export const { HEAD, OPTIONS } = rejectImplicitMethods("GET");
 
 export async function GET(request: Request) {
   try {

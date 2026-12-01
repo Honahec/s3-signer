@@ -1,3 +1,4 @@
+import { rejectImplicitMethods } from "@/lib/http-methods";
 import { NextResponse } from "next/server";
 import { readJson, jsonError } from "@/lib/api";
 import { requireUser } from "@/lib/auth";
@@ -6,6 +7,7 @@ import { requireActiveProfile } from "@/lib/link-profiles";
 import { createArchiveSchema } from "@/lib/validators";
 
 export const runtime = "nodejs";
+export const { HEAD, OPTIONS } = rejectImplicitMethods("POST");
 
 export async function POST(request: Request) {
   try {

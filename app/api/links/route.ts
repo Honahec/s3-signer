@@ -1,3 +1,4 @@
+import { rejectImplicitMethods } from "@/lib/http-methods";
 import { NextResponse } from "next/server";
 import { readJson, jsonError } from "@/lib/api";
 import { requireUser } from "@/lib/auth";
@@ -8,6 +9,7 @@ import { requireActiveProfile } from "@/lib/link-profiles";
 import { createLinkSchema } from "@/lib/validators";
 
 export const runtime = "nodejs";
+export const { HEAD, OPTIONS } = rejectImplicitMethods("GET, POST");
 
 export async function GET() {
   try {
