@@ -134,7 +134,7 @@ export function ApiKeysPanel({
     if (!revokeKey || revoking) return;
     setRevoking(true);
     try {
-      await api(`/api/api-keys/${revokeKey.id}`, { method: "DELETE" });
+      await api(`/api/api-keys/${revokeKey.id}/revoke`, { method: "POST" });
       onKeyRevoked(revokeKey.id);
       setRevokeKey(null);
       toast.success("API key revoked.");

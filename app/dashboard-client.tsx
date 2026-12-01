@@ -308,9 +308,8 @@ export function DashboardClient({ user }: DashboardClientProps) {
       const path = editingProfile
         ? `/api/oss-profiles/${editingProfile.id}`
         : "/api/oss-profiles";
-      const method = editingProfile ? "PATCH" : "POST";
       const data = await api<{ profile: PublicOssProfile }>(path, {
-        method,
+        method: "POST",
         body: JSON.stringify(payload),
       });
 
@@ -366,7 +365,7 @@ export function DashboardClient({ user }: DashboardClientProps) {
       return;
     }
     await runBusy(`delete-link:${link.id}`, async () => {
-      await api(`/api/links/${link.id}`, { method: "DELETE" });
+      await api(`/api/links/${link.id}/delete`, { method: "POST" });
       setLinks((current) => current.filter((item) => item.id !== link.id));
       toast.success("Download link deleted.");
     });
@@ -377,7 +376,7 @@ export function DashboardClient({ user }: DashboardClientProps) {
       return;
     }
     await runBusy(`delete-profile:${profile.id}`, async () => {
-      await api(`/api/oss-profiles/${profile.id}`, { method: "DELETE" });
+      await api(`/api/oss-profiles/${profile.id}/disable`, { method: "POST" });
       await Promise.all([refreshProfiles(), refreshLinks(), refreshApiKeys()]);
       toast.success("OSS profile disabled.");
     });

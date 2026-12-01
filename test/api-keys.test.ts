@@ -21,7 +21,7 @@ import { getServerSession } from "next-auth";
 import { query } from "@/lib/db";
 import { apiKeyProfileLabel, apiKeyStatus } from "@/app/dashboard-utils";
 import { GET, POST } from "@/app/api/api-keys/route";
-import { DELETE } from "@/app/api/api-keys/[id]/route";
+import { POST as revoke } from "@/app/api/api-keys/[id]/revoke/route";
 
 const mockedSession = vi.mocked(getServerSession);
 const mockedQuery = vi.mocked(query);
@@ -130,7 +130,7 @@ describe("API key management routes", () => {
   it("revokes only a key owned by the session user", async () => {
     mockedQuery.mockResolvedValueOnce({ rows: [], rowCount: 1, command: "UPDATE", oid: 0, fields: [] });
 
-    const response = await DELETE(new Request("http://test"), { params: Promise.resolve({ id: keyId }) });
+    const response = await revoke(new Request("http://test", { method: "POST", headers: { "content-type": "application/json" } }), { params: Promise.resolve({ id: keyId }) });
 
     expect(response.status).toBe(200);
     expect(mockedQuery.mock.calls[0]?.[1]).toEqual([keyId, owner]);
@@ -139,7 +139,7 @@ describe("API key management routes", () => {
   it("hides another owner's key as not found", async () => {
     mockedQuery.mockResolvedValueOnce({ rows: [], rowCount: 0, command: "UPDATE", oid: 0, fields: [] });
 
-    const response = await DELETE(new Request("http://test"), { params: Promise.resolve({ id: keyId }) });
+    const response = await revoke(new Request("http://test", { method: "POST", headers: { "content-type": "application/json" } }), { params: Promise.resolve({ id: keyId }) });
 
     expect(response.status).toBe(404);
   });

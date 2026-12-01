@@ -11,6 +11,14 @@ export class HttpError extends Error {
   }
 }
 
+// Session-authenticated mutations must not be submit-able by a cross-origin HTML form.
+export function requireJsonContentType(request: Request) {
+  const mediaType = request.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();
+  if (mediaType !== "application/json") {
+    throw new HttpError(415, "Expected application/json");
+  }
+}
+
 export async function readJson(request: Request): Promise<unknown> {
   try {
     return await request.json();

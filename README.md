@@ -123,7 +123,12 @@ when you create it; the dashboard only shows its prefix after that.
 
 Key management uses the web OIDC session. `GET /api/api-keys` lists non-revoked
 keys, `POST /api/api-keys` takes `name` and optional `profileId` and
-`expiresInSeconds`, and `DELETE /api/api-keys/:id` revokes a key immediately.
+`expiresInSeconds`, and `POST /api/api-keys/:id/revoke` revokes a key immediately.
+
+The dashboard updates a profile with `POST /api/oss-profiles/:id`, disables it
+with `POST /api/oss-profiles/:id/disable`, and deletes a link with
+`POST /api/links/:id/delete`. Send `Content-Type: application/json` for
+these session-authenticated actions and for key revocation, including empty requests.
 
 Send `Authorization: Bearer <token>` on the app domain for these endpoints:
 
@@ -132,7 +137,7 @@ Send `Authorization: Bearer <token>` on the app domain for these endpoints:
 | `POST /api/v1/links` | Create a link for one `objectKey`. |
 | `POST /api/v1/archives` | Stream 1–1000 `objectKeys` into a ZIP. `archiveLayout` defaults to `preserve`; use `flat` to omit directories. An explicit `downloadFilename` must end in `.zip`. |
 | `GET /api/v1/links/:id` | Return `{ link }`, including expiration and `downloadsServed`. |
-| `DELETE /api/v1/links/:id` | Destroy the link and synchronously remove its temporary ZIP, if any. |
+| `POST /api/v1/links/:id/delete` | Destroy the link and synchronously remove its temporary ZIP, if any. |
 
 Both creation endpoints return `201 { url, link }`. `validForSeconds` defaults
 to `86400`; send `null` for a permanent link. `maxDownloads` and

@@ -17,12 +17,14 @@ vi.mock("@/lib/env", () => ({
 import { getServerSession } from "next-auth";
 import { POST as webCreateArchive } from "@/app/api/archives/route";
 import { POST as webCreateLink } from "@/app/api/links/route";
-import { GET as webGetLink, DELETE as webDeleteLink } from "@/app/api/links/[id]/route";
+import { GET as webGetLink } from "@/app/api/links/[id]/route";
+import { POST as webDeleteLink } from "@/app/api/links/[id]/delete/route";
 import { query, withTransaction } from "@/lib/db";
 import { createArchiveObject } from "@/lib/s3-archive";
 import { deleteObject } from "@/lib/s3";
 import { POST as createLink } from "@/app/api/v1/links/route";
-import { GET as getLink, DELETE as deleteLink } from "@/app/api/v1/links/[id]/route";
+import { GET as getLink } from "@/app/api/v1/links/[id]/route";
+import { POST as deleteLink } from "@/app/api/v1/links/[id]/delete/route";
 import { POST as createArchive } from "@/app/api/v1/archives/route";
 
 const mockedQuery = vi.mocked(query);
