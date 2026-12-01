@@ -15,6 +15,7 @@ vi.mock("@/lib/env", () => ({
 }));
 
 import { getServerSession } from "next-auth";
+import { POST as cleanupLinks } from "@/app/api/links/cleanup/route";
 import { POST as webCreateArchive } from "@/app/api/archives/route";
 import { POST as webCreateLink } from "@/app/api/links/route";
 import { GET as webGetLink } from "@/app/api/links/[id]/route";
@@ -206,6 +207,37 @@ describe("V1 bearer routes", () => {
 
     expect(response.status).toBe(404);
     expect(mockedQuery.mock.calls[1]?.[1]).toEqual([linkId, owner, profileId]);
+  });
+
+  it.each([
+    ["web", webDeleteLink],
+    ["v1", deleteLink],
+    ["batch", cleanupLinks],
+  ] as const)("cleans up the original storage location via %s", async (_entry, remove) => {
+    vi.mocked(getServerSession).mockResolvedValue({ user: { id: owner, groups: ["admins"] } });
+    mockedQuery.mockResolvedValueOnce(result([{ ownerSub: owner, profileId }]));
+    const row = {
+      id: linkId,
+      archive_object_key: "archive.zip",
+      archive_deleted_at: null,
+      profile_snapshot: link.profile_snapshot,
+      access_key_id: "rotated-key",
+      encrypted_secret_access_key: "current-secret",
+      encrypted_session_token: null,
+    };
+    const client = { query: vi.fn().mockResolvedValueOnce(result([row])).mockResolvedValueOnce(result([])) };
+    mockedTransaction.mockImplementation((callback) => callback(client as never));
+
+    const response = await remove(request("/links/" + linkId, {}), { params: Promise.resolve({ id: linkId }) });
+
+    expect(response.status).toBe(200);
+    expect(deleteObject).toHaveBeenCalledWith({
+      ...link.profile_snapshot,
+      accessKeyId: row.access_key_id,
+      encryptedSecretAccessKey: row.encrypted_secret_access_key,
+      encryptedSessionToken: null,
+    }, row.archive_object_key);
+    expect(client.query.mock.calls[1]?.[1]).toEqual([linkId]);
   });
 
   it("does not soft-delete when archive object cleanup fails", async () => {

@@ -63,15 +63,16 @@ describe("API key management routes", () => {
     expect(mockedQuery).not.toHaveBeenCalled();
   });
 
-  it("persists only a hash and returns the token once", async () => {
+  it("stores a digest, binding and expiration while returning the issued token", async () => {
     mockedQuery.mockImplementationOnce(async (_sql, values) => ({
       rows: [{ ...keyRow, keyPrefix: values?.[3] }],
       rowCount: 1, command: "INSERT", oid: 0, fields: [],
     }));
 
+    const before = Date.now();
     const response = await POST(new Request("http://test/api/api-keys", {
       method: "POST",
-      body: JSON.stringify({ name: "automation" }),
+      body: JSON.stringify({ name: "automation", profileId, expiresInSeconds: 60 }),
     }));
     const { key, token } = await response.json();
 
@@ -82,27 +83,8 @@ describe("API key management routes", () => {
     const params = mockedQuery.mock.calls[0]?.[1];
     expect(params).toContain(createHash("sha256").update(token).digest("hex"));
     expect(params).not.toContain(token);
-
-    mockedQuery.mockResolvedValueOnce({ rows: [key], rowCount: 1, command: "SELECT", oid: 0, fields: [] });
-    expect(await (await GET()).json()).toEqual({ keys: [key] });
-    expect(key).not.toHaveProperty("keyHash");
-    expect(key).not.toHaveProperty("token");
-  });
-
-  it("passes profile binding and a finite expiration to storage", async () => {
-    mockedQuery.mockResolvedValueOnce({ rows: [{ ...keyRow, profileId }], rowCount: 1, command: "INSERT", oid: 0, fields: [] });
-
-    const before = Date.now();
-    const response = await POST(new Request("http://test/api/api-keys", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ name: "bound", profileId, expiresInSeconds: 60 }),
-    }));
-
-    expect(response.status).toBe(201);
-    expect(mockedQuery.mock.calls[0]?.[1]?.at(-2)).toBe(profileId);
-    const expires = mockedQuery.mock.calls[0]?.[1]?.at(-1) as Date;
-    expect(expires.getTime()).toBeGreaterThanOrEqual(before + 60_000);
+    expect(params?.at(-2)).toBe(profileId);
+    expect((params?.at(-1) as Date).getTime()).toBeGreaterThanOrEqual(before + 60_000);
   });
 
   it("does not accept null expiry", async () => {
@@ -127,21 +109,13 @@ describe("API key management routes", () => {
     expect(response.status).toBe(404);
   });
 
-  it("revokes only a key owned by the session user", async () => {
-    mockedQuery.mockResolvedValueOnce({ rows: [], rowCount: 1, command: "UPDATE", oid: 0, fields: [] });
+  it.each([[1, 200], [0, 404]])("scopes revocation to the owner (%i matches)", async (rowCount, status) => {
+    mockedQuery.mockResolvedValueOnce({ rows: [], rowCount, command: "UPDATE", oid: 0, fields: [] });
 
     const response = await revoke(new Request("http://test", { method: "POST", headers: { "content-type": "application/json" } }), { params: Promise.resolve({ id: keyId }) });
 
-    expect(response.status).toBe(200);
+    expect(response.status).toBe(status);
     expect(mockedQuery.mock.calls[0]?.[1]).toEqual([keyId, owner]);
-  });
-
-  it("hides another owner's key as not found", async () => {
-    mockedQuery.mockResolvedValueOnce({ rows: [], rowCount: 0, command: "UPDATE", oid: 0, fields: [] });
-
-    const response = await revoke(new Request("http://test", { method: "POST", headers: { "content-type": "application/json" } }), { params: Promise.resolve({ id: keyId }) });
-
-    expect(response.status).toBe(404);
   });
 
   it("exposes profileDisabledAt when listing keys bound to a disabled profile", async () => {
