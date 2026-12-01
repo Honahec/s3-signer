@@ -23,3 +23,5 @@ Deploy the app and PostgreSQL with Docker Compose, register the Pocket ID callba
 - [API keys and automation](docs/api.md)
 - [Upgrades, diagnostics and storage permissions](docs/operations.md)
 - [Local development and checks](docs/development.md)
+- [Changelog](CHANGELOG.md)
+- [Report a security issue](SECURITY.md)

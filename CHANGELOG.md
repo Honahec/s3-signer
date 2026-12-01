@@ -1,0 +1,23 @@
+# Changelog
+
+## Unreleased
+
+### English
+
+- Add automated application checks, dependency reviews and runtime image scanning. See the development guide for the pnpm release workflow.
+
+### 中文
+
+- 增加自动化应用检查、依赖审查和运行镜像扫描。pnpm 发版流程见开发指南。
+
+## v2.2.0
+
+### English
+
+- Create profile-scoped API keys in the dashboard and use the v1 API to publish individual files and ZIP archives.
+- **Breaking:** Update dashboard API clients to use POST. Replace `PATCH /api/oss-profiles/:id` with POST at the same path. Send POST to `/api/oss-profiles/:id/disable` or `/api/links/:id/delete` in place of DELETE. Use the JSON content type.
+
+### 中文
+
+- 可在控制台签发绑定存储配置的 API Key，并通过 v1 接口分享单个文件或 ZIP 归档。
+- **破坏性变更：** 更新配置改用相同路径的 POST。停用配置、删除链接分别向 `/api/oss-profiles/:id/disable`、`/api/links/:id/delete` 发送 POST。请求使用 JSON 内容类型。

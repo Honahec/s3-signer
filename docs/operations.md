@@ -49,3 +49,7 @@ MODE=debug
 
 `production` is the default. In debug mode, API errors include limited
 diagnostic details and `/api/archives` logs the failing stage.
+
+## Roll back an image
+
+Record the running container's image digest and back up PostgreSQL before upgrading. Set `IMAGE_TAG` to the previous stable version and run `docker compose pull app && docker compose up -d app`. Verify `/api/healthz` and redeem a test link. For an exact digest, override the app image in a Compose override file with `ghcr.io/honahec/s3-signer@sha256:…`. Keep the same database and encryption key; review migration compatibility before reverting an image.
