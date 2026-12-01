@@ -11,6 +11,17 @@ export class HttpError extends Error {
   }
 }
 
+export async function readJson(request: Request): Promise<unknown> {
+  try {
+    return await request.json();
+  } catch (error) {
+    if (error instanceof SyntaxError) {
+      throw new HttpError(400, "Invalid JSON");
+    }
+    throw error;
+  }
+}
+
 export function jsonError(error: unknown) {
   if (error instanceof HttpError) {
     return NextResponse.json(

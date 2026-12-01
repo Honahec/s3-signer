@@ -85,7 +85,14 @@ import {
 } from "@/components/ui/tooltip";
 import { GenerateLinkPanel, type ArchiveCreatePayload } from "@/app/generate-link-panel";
 import { ObjectBrowserDialog } from "@/app/object-browser-dialog";
-import type { LinkResponse, ObjectInfo, PublicOssProfile } from "@/lib/types";
+import { ApiKeysPanel } from "@/app/api-keys-panel";
+import { api, formatDate, messageOf } from "@/app/dashboard-utils";
+import type {
+  LinkResponse,
+  ObjectInfo,
+  PublicApiKey,
+  PublicOssProfile,
+} from "@/lib/types";
 
 interface DashboardClientProps {
   user: {
@@ -123,6 +130,9 @@ export function DashboardClient({ user }: DashboardClientProps) {
   const { resolvedTheme, setTheme } = useTheme();
   const [profiles, setProfiles] = useState<PublicOssProfile[]>([]);
   const [links, setLinks] = useState<LinkResponse[]>([]);
+  const [apiKeys, setApiKeys] = useState<PublicApiKey[]>([]);
+  const [apiKeysLoading, setApiKeysLoading] = useState(true);
+  const [apiKeysError, setApiKeysError] = useState<string | null>(null);
   const [selectedProfileId, setSelectedProfileId] = useState("");
   const [objectKey, setObjectKey] = useState("");
   const [validForSeconds, setValidForSeconds] = useState("86400");
@@ -195,11 +205,24 @@ export function DashboardClient({ user }: DashboardClientProps) {
     setLinks(data.links);
   }, []);
 
+  const refreshApiKeys = useCallback(async () => {
+    setApiKeysLoading(true);
+    setApiKeysError(null);
+    try {
+      const data = await api<{ keys: PublicApiKey[] }>("/api/api-keys");
+      setApiKeys(data.keys);
+    } catch (caught) {
+      setApiKeysError(messageOf(caught));
+    } finally {
+      setApiKeysLoading(false);
+    }
+  }, []);
+
   const refreshAll = useCallback(async () => {
     await runBusy("refresh", async () => {
-      await Promise.all([refreshProfiles(), refreshLinks()]);
+      await Promise.all([refreshProfiles(), refreshLinks(), refreshApiKeys()]);
     });
-  }, [refreshLinks, refreshProfiles, runBusy]);
+  }, [refreshApiKeys, refreshLinks, refreshProfiles, runBusy]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -291,7 +314,10 @@ export function DashboardClient({ user }: DashboardClientProps) {
         body: JSON.stringify(payload),
       });
 
-      await refreshProfiles();
+      await Promise.all([
+        refreshProfiles(),
+        ...(editingProfile ? [refreshApiKeys()] : []),
+      ]);
       setSelectedProfileId(data.profile.id);
       setProfileDialogOpen(false);
       toast.success(
@@ -352,7 +378,7 @@ export function DashboardClient({ user }: DashboardClientProps) {
     }
     await runBusy(`delete-profile:${profile.id}`, async () => {
       await api(`/api/oss-profiles/${profile.id}`, { method: "DELETE" });
-      await refreshProfiles();
+      await Promise.all([refreshProfiles(), refreshLinks(), refreshApiKeys()]);
       toast.success("OSS profile disabled.");
     });
   }
@@ -499,9 +525,10 @@ export function DashboardClient({ user }: DashboardClientProps) {
 
       <div className="mx-auto flex w-full max-w-7xl flex-col gap-4 px-4 py-4 sm:px-6 lg:px-8">
         <Tabs defaultValue="create">
-          <TabsList>
+          <TabsList className="max-[359px]:[&>button]:text-xs">
             <TabsTrigger value="create">Generate</TabsTrigger>
             <TabsTrigger value="profiles">OSS Profiles</TabsTrigger>
+            <TabsTrigger value="api-keys">API Key</TabsTrigger>
             <TabsTrigger value="history">History</TabsTrigger>
           </TabsList>
 
@@ -611,6 +638,22 @@ export function DashboardClient({ user }: DashboardClientProps) {
                 )}
               </CardContent>
             </Card>
+          </TabsContent>
+
+          <TabsContent value="api-keys">
+            <ApiKeysPanel
+              profiles={profiles}
+              keys={apiKeys}
+              loading={apiKeysLoading}
+              error={apiKeysError}
+              onReload={() => void refreshApiKeys()}
+              onKeyCreated={(key) =>
+                setApiKeys((current) => [key, ...current])
+              }
+              onKeyRevoked={(id) =>
+                setApiKeys((current) => current.filter((key) => key.id !== id))
+              }
+            />
           </TabsContent>
 
           <TabsContent value="history">
@@ -989,44 +1032,6 @@ function LinkStatus({ link }: { link: LinkResponse }) {
   return <Badge>Active</Badge>;
 }
 
-async function api<T = unknown>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(path, {
-    ...init,
-    headers: {
-      "content-type": "application/json",
-      ...init?.headers,
-    },
-  });
-
-  if (!response.ok) {
-    let message = response.statusText;
-    try {
-      const payload = (await response.json()) as { message?: string };
-      message = payload.message ?? message;
-    } catch {
-      // Keep the HTTP status text.
-    }
-    throw new Error(message);
-  }
-
-  return (await response.json()) as T;
-}
-
 async function copyText(value: string) {
   await navigator.clipboard.writeText(value);
-}
-
-function messageOf(error: unknown) {
-  return error instanceof Error ? error.message : "Something went wrong";
-}
-
-function formatDate(value: string | null) {
-  if (value === null) {
-    return "Permanent";
-  }
-
-  return new Intl.DateTimeFormat(undefined, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(new Date(value));
 }

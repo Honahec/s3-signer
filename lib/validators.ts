@@ -64,6 +64,25 @@ export const createArchiveSchema = z.object({
     .optional(),
 });
 
+const v1LinkOptions = {
+  profile: z.string().trim().min(1).max(80).optional(),
+  validForSeconds: createLinkSchema.shape.validForSeconds.default(86400),
+};
+
+export const createV1LinkSchema = createLinkSchema
+  .omit({ profileId: true })
+  .extend(v1LinkOptions);
+
+export const createV1ArchiveSchema = createArchiveSchema
+  .omit({ profileId: true })
+  .extend(v1LinkOptions);
+
+export const createApiKeySchema = z.object({
+  name: z.string().trim().min(1).max(80),
+  profileId: z.uuid().optional(),
+  expiresInSeconds: z.number().int().positive().optional(),
+});
+
 export const listObjectsSchema = z.object({
   profileId: z.string().uuid(),
   query: z.string().trim().max(1024).optional().default(""),

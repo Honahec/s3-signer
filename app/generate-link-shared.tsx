@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { type ReactNode, useId } from "react";
 import { FolderOpenIcon, Loader2Icon } from "lucide-react";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -94,6 +94,45 @@ export function ObjectKeyField({
   );
 }
 
+const validityOptions = [
+  { value: "3600", label: "1 hour" },
+  { value: "86400", label: "1 day" },
+  { value: "604800", label: "7 days" },
+  { value: "2592000", label: "30 days" },
+  { value: "Permanent", label: "Permanent" },
+];
+
+export function ValidityField({
+  value,
+  onValueChange,
+}: {
+  readonly value: string;
+  readonly onValueChange: (value: string) => void;
+}) {
+  const labelId = useId();
+  return (
+    <Field>
+      <FieldLabel id={labelId}>Valid for</FieldLabel>
+      <Select
+        items={validityOptions}
+        value={value}
+        onValueChange={(next) => onValueChange(next ?? value)}
+      >
+        <SelectTrigger className="w-full" aria-labelledby={labelId}>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectGroup>
+            {validityOptions.map(({ value, label }) => (
+              <SelectItem key={value} value={value}>{label}</SelectItem>
+            ))}
+          </SelectGroup>
+        </SelectContent>
+      </Select>
+    </Field>
+  );
+}
+
 export function LinkOptions({
   validForSeconds,
   maxDownloads,
@@ -105,26 +144,7 @@ export function LinkOptions({
 }: LinkOptionProps) {
   return (
     <div className="grid gap-4 md:grid-cols-3">
-      <Field>
-        <FieldLabel>Valid for</FieldLabel>
-        <Select
-          value={validForSeconds}
-          onValueChange={(value) => onValidForSecondsChange(value ?? "86400")}
-        >
-          <SelectTrigger className="w-full">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectGroup>
-              <SelectItem value="3600">1 hour</SelectItem>
-              <SelectItem value="86400">1 day</SelectItem>
-              <SelectItem value="604800">7 days</SelectItem>
-              <SelectItem value="2592000">30 days</SelectItem>
-              <SelectItem value="Permanent">Permanent</SelectItem>
-            </SelectGroup>
-          </SelectContent>
-        </Select>
-      </Field>
+      <ValidityField value={validForSeconds} onValueChange={onValidForSecondsChange} />
       <Field>
         <FieldLabel>Max downloads</FieldLabel>
         <Input

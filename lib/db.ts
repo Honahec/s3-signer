@@ -83,6 +83,23 @@ async function migrate() {
     )
   `);
   await db.query(`
+    CREATE TABLE IF NOT EXISTS api_keys (
+      id uuid PRIMARY KEY,
+      owner_sub text NOT NULL,
+      name text NOT NULL,
+      key_prefix text NOT NULL,
+      key_hash text NOT NULL UNIQUE,
+      profile_id uuid REFERENCES oss_profiles(id),
+      expires_at timestamptz,
+      last_used_at timestamptz,
+      revoked_at timestamptz,
+      created_at timestamptz NOT NULL DEFAULT now()
+    )
+  `);
+  await db.query(
+    "CREATE INDEX IF NOT EXISTS idx_api_keys_owner_active ON api_keys(owner_sub, created_at DESC) WHERE revoked_at IS NULL"
+  );
+  await db.query(`
     CREATE TABLE IF NOT EXISTS download_links (
       id uuid PRIMARY KEY,
       owner_sub text NOT NULL,

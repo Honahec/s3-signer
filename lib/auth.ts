@@ -108,6 +108,10 @@ export async function requireUser() {
     return devUser;
   }
 
+  return requireSessionUser();
+}
+
+export async function requireSessionUser() {
   const session = await getServerSession(getAuthOptions());
   const userId = session?.user?.id;
 
