@@ -1,5 +1,7 @@
 # S3 Signer
 
+**English** | [中文](README.zh.md)
+
 S3 Signer is a small web service for creating short download links backed by
 S3-compatible object storage. Users sign in with PocketID/OIDC, save encrypted
 OSS profiles, browse objects, and create public links that redirect to fresh

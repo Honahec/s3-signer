@@ -1,0 +1,24 @@
+# S3 Signer
+
+[English](README.md) | **中文**
+
+S3 Signer 为兼容 S3 的对象存储生成下载短链接。用户通过 Pocket ID（OIDC）登录后，可以保存加密的 OSS 配置、浏览对象并创建公开链接。每次访问有效链接时，服务都会生成一个短时有效的预签名 URL，并将下载请求重定向到对象存储。
+
+## 功能
+
+- 使用 Pocket ID 登录，按 OIDC 管理员组控制访问权限。
+- 加密保存阿里云 OSS 等兼容 S3 的服务凭据。
+- 按关键词搜索桶内对象。
+- 创建下载链接、查看历史记录、软删除链接和清理失效链接。
+- 将多个对象打包为临时 ZIP，通过同样的签名流程下载。
+- 使用 Docker 部署服务，并通过 PostgreSQL 持久化数据。
+
+## 快速开始
+
+使用 Docker Compose 部署应用和 PostgreSQL，在 Pocket ID 注册回调地址，然后在控制台添加一个 OSS 配置。[部署指南](docs/setup.md)
+
+- [API Key 与自动化](docs/api.md)
+- [升级、故障排查与存储权限](docs/operations.md)
+- [本地开发与检查](docs/development.md)
+- [更新日志](CHANGELOG.md)
+- [报告安全问题](SECURITY.md)
