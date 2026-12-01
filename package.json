@@ -10,7 +10,8 @@
     "test": "vitest run",
     "typecheck": "next typegen && tsc --noEmit",
     "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm build",
-    "version": "node scripts/release-notes.mjs --prepare"
+    "version": "node scripts/release-notes.mjs --prepare",
+    "preversion": "node scripts/release-notes.mjs --check-pending"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1183.0",
