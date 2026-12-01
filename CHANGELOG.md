@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v2.3.0
+
 ### English
 
 - Application endpoints accept only GET and/or POST. Use GET for health checks. Download links reject HEAD without consuming a download.
