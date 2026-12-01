@@ -30,4 +30,4 @@ API key management requires an OIDC session. Use local test accounts, temporary 
 
 Write English and Chinese release notes under Unreleased in [CHANGELOG.md](../CHANGELOG.md) and commit them. Describe migration steps for a breaking change. From a clean, synchronized main branch run `pnpm version patch`, `minor` or `major`. Inspect the resulting version commit and tag, then push them together using `git push --atomic origin main vX.Y.Z`.
 
-The tag workflow verifies the version, checks main ancestry, runs application checks and scans the image. Its GitHub Release records the image digest and the corresponding changelog entry. Re-run a failed workflow at the same tag.
+The tag workflow verifies the version, checks main ancestry, runs application checks and scans the image. Its GitHub Release records the image digest and the corresponding changelog entry. To retry an existing tag using the current release workflow, run `gh workflow run publish-image.yml --ref main -f tag=vX.Y.Z`. The run refreshes the release notes from that tag’s changelog.

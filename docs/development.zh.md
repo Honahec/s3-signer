@@ -28,4 +28,4 @@ LOCAL_DEV_AUTH_BYPASS=true
 
 在更新日志的 Unreleased 小节填写中英文发布说明并提交。破坏性变更应写明迁移步骤。在干净且已同步的 main 分支运行 `pnpm version patch`、`pnpm version minor` 或 `pnpm version major`。核对生成的版本提交和标签，然后执行 `git push --atomic origin main vX.Y.Z` 将两者一起推送。[更新日志](../CHANGELOG.md)
 
-标签工作流会验证版本号、检查提交是否属于 main、运行应用检查并扫描镜像。GitHub Release 会记录镜像摘要和对应的更新日志条目。如果工作流失败，可在同一标签上重新运行。
+标签工作流会验证版本号、检查提交是否属于 main、运行应用检查并扫描镜像。GitHub Release 会记录镜像摘要和对应的更新日志条目。需要用当前工作流重试已有标签时，运行 `gh workflow run publish-image.yml --ref main -f tag=vX.Y.Z`。工作流会根据该标签的更新日志同步 Release 说明。

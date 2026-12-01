@@ -2,16 +2,25 @@ name: Publish Docker image
 on:
   push:
     tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag to publish or retry
+        required: true
+        type: string
 permissions:
   contents: read
 concurrency:
   group: production-release
   cancel-in-progress: false
 env:
+  RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
   IMAGE_NAME: ghcr.io/honahec/s3-signer
 jobs:
   checks:
     uses: ./.github/workflows/check.yml
+    with:
+      ref: ${{ format('refs/tags/{0}', inputs.tag || github.ref_name) }}
   publish-image:
     needs: checks
     runs-on: ubuntu-latest
@@ -20,28 +29,33 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          path: source
+          ref: refs/tags/${{ env.RELEASE_TAG }}
           fetch-depth: 0
       - name: Validate release
+        working-directory: source
         run: |
-          [[ "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          [[ "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
           git merge-base --is-ancestor HEAD origin/main
-          node scripts/release-notes.mjs "$GITHUB_REF_NAME" > "$RUNNER_TEMP/notes.md"
+          node scripts/release-notes.mjs "$RELEASE_TAG" > "$RUNNER_TEMP/notes.md"
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Find existing version image
+        working-directory: source
         id: candidate
         run: |
-          ref="$IMAGE_NAME:${GITHUB_REF_NAME#v}"
+          ref="$IMAGE_NAME:${RELEASE_TAG#v}"
           if docker pull "$ref" 2>"$RUNNER_TEMP/pull.err"; then
             revision=$(docker inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$ref")
             test "$revision" = "$(git rev-parse HEAD)"
             docker tag "$ref" s3-signer:candidate
             echo 'build=false' >> "$GITHUB_OUTPUT"
-          elif grep -Eqi 'manifest unknown|manifest.*not found' "$RUNNER_TEMP/pull.err"; then
+          elif grep -Fq -- "$ref: not found" "$RUNNER_TEMP/pull.err" || grep -Eqi 'manifest unknown|manifest.*not found' "$RUNNER_TEMP/pull.err"; then
             echo 'build=true' >> "$GITHUB_OUTPUT"
           else
             cat "$RUNNER_TEMP/pull.err" >&2
@@ -50,7 +64,9 @@ jobs:
       - uses: ./.github/actions/scan-image
         with:
           build: ${{ steps.candidate.outputs.build }}
+          context: source
       - name: Publish version and release notes
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash scripts/publish-release.sh
+        working-directory: source
+        run: bash "$GITHUB_WORKSPACE/scripts/publish-release.sh"

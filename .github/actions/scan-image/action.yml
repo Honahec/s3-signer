@@ -1,6 +1,9 @@
 name: Build and scan release image
 description: Build the amd64 runtime image and scan the exact image used for publication
 inputs:
+  context:
+    description: Checkout directory to build
+    default: "."
   build:
     description: Build a new candidate before scanning
     default: "true"
@@ -8,7 +11,8 @@ runs:
   using: composite
   steps:
     - if: inputs.build == 'true'
-      run: docker build --platform linux/amd64 --label "org.opencontainers.image.revision=$GITHUB_SHA" --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" -t s3-signer:candidate .
+      working-directory: ${{ inputs.context }}
+      run: docker build --platform linux/amd64 --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" -t s3-signer:candidate .
       shell: bash
     - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
       with:
