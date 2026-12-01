@@ -23,7 +23,7 @@ services:
     restart: unless-stopped
 
   postgres:
-    image: postgres:17-alpine
+    image: postgres:19-alpine
     entrypoint: ["/bin/sh", "/usr/local/bin/s3-signer-postgres-entrypoint.sh"]
     command: ["postgres"]
     environment:
