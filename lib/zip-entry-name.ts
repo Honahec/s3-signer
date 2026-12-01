@@ -5,7 +5,8 @@ export function sanitizeZipEntryName(name: string) {
     .replace(/\\/g, "/")
     .split("/")
     .filter((part) => part && part !== "." && part !== "..")
-    .join("/");
+    .join("/")
+    .replace(/^([a-z]):/i, "$1_");
 
   return cleaned || `object-${randomUUID()}`;
 }

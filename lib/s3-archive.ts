@@ -7,7 +7,7 @@ import { createS3Client } from "@/lib/s3";
 import type { ArchiveLayout } from "@/lib/archive-layout";
 import type { OssProfile } from "@/lib/types";
 import { Upload } from "@aws-sdk/lib-storage";
-import { createStoredZipStream, sanitizeZipEntryName } from "@/lib/zip";
+import { createStoredZipStream } from "@/lib/zip";
 
 export async function createArchiveObject(
   profile: OssProfile,
@@ -18,9 +18,9 @@ export async function createArchiveObject(
   const client = createS3Client(profile);
   const entryNames = buildArchiveEntryNames(objectKeys, layout);
   const zip = createStoredZipStream(
-    objectKeys.map((objectKey, index) => ({
-      name: entryNames[index] ?? sanitizeZipEntryName(objectKey),
-      body: async () => getObjectBody(client, profile.bucket, objectKey),
+    entryNames.map((name, index) => ({
+      name,
+      body: async () => getObjectBody(client, profile.bucket, objectKeys[index]),
     }))
   );
 

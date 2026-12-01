@@ -4,9 +4,13 @@
 
 ### English
 
+- Stream ZIP64 archives and upload small archives in one storage request.
+
 - Add automated application checks, dependency reviews and runtime image scanning. See the development guide for the pnpm release workflow.
 
 ### 中文
+
+- 支持流式 ZIP64 归档，小归档只需一次存储上传请求。
 
 - 增加自动化应用检查、依赖审查和运行镜像扫描。pnpm 发版流程见开发指南。
 

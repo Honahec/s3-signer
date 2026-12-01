@@ -24,16 +24,20 @@ function basenameEntryName(objectKey: string) {
 }
 
 function uniqueEntryName(name: string, usedNames: Map<string, number>) {
-  const count = usedNames.get(name) ?? 0;
-  usedNames.set(name, count + 1);
-  if (count === 0) {
+  if (!usedNames.has(name)) {
+    usedNames.set(name, 1);
     return name;
   }
 
-  const dotIndex = name.lastIndexOf(".");
-  if (dotIndex <= 0) {
-    return `${name}-${count + 1}`;
-  }
-
-  return `${name.slice(0, dotIndex)}-${count + 1}${name.slice(dotIndex)}`;
+  const dot = name.lastIndexOf(".");
+  const split = dot > name.lastIndexOf("/") + 1 ? dot : name.length;
+  let next = usedNames.get(name)!;
+  let candidate: string;
+  do {
+    next += 1;
+    candidate = `${name.slice(0, split)}-${next}${name.slice(split)}`;
+  } while (usedNames.has(candidate));
+  usedNames.set(name, next);
+  usedNames.set(candidate, 1);
+  return candidate;
 }

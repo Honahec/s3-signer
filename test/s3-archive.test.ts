@@ -15,9 +15,9 @@ describe("archive layout", () => {
   it("flattens archive entries to the top level", () => {
     expect(
       buildArchiveEntryNames(
-        ["reports/a.txt", "images/a.txt", "reports/b.txt"],
+        ["reports/a.txt", "a-2.txt", "images/a.txt", "reports/b.txt"],
         ARCHIVE_LAYOUTS.flat
       )
-    ).toEqual(["a.txt", "a-2.txt", "b.txt"]);
+    ).toEqual(["a.txt", "a-2.txt", "a-3.txt", "b.txt"]);
   });
 });
