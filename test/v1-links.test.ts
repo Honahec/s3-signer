@@ -144,15 +144,14 @@ describe("V1 bearer routes", () => {
     mockedQuery
       .mockResolvedValueOnce(result([{ ownerSub: owner, profileId }]))
       .mockResolvedValueOnce(result([profile]));
-    const client = { query: vi.fn().mockResolvedValueOnce(result([link])) };
-    mockedTransaction.mockImplementationOnce(async (callback) => callback(client as never));
+    mockedQuery.mockResolvedValueOnce(result([link]));
 
     const response = await createLink(request("/api/v1/links", { objectKey: "path/file.txt", validForSeconds: null }));
 
     expect(response.status).toBe(201);
     expect(await response.json()).toMatchObject({ link: { profileId, validUntil: null } });
     expect(mockedQuery.mock.calls[1]?.[1]).toEqual([owner, profileId]);
-    expect(client.query.mock.calls[0]?.[1]?.at(5)).toBeNull();
+    expect(mockedQuery.mock.calls[2]?.[1]?.at(5)).toBeNull();
   });
 
   it("rejects a UUID that differs from the key's bound profile", async () => {
@@ -172,8 +171,7 @@ describe("V1 bearer routes", () => {
     mockedQuery
       .mockResolvedValueOnce(result([{ ownerSub: owner, profileId: null }]))
       .mockResolvedValueOnce(result([profile]));
-    const client = { query: vi.fn().mockResolvedValueOnce(result([link])) };
-    mockedTransaction.mockImplementationOnce(async (callback) => callback(client as never));
+    mockedQuery.mockResolvedValueOnce(result([link]));
     const body = { objectKey: "path/file.txt", ...(selector === undefined ? {} : { profile: selector }) };
     const earliest = Date.now() + 86400 * 1000;
 
@@ -181,7 +179,7 @@ describe("V1 bearer routes", () => {
 
     expect(response.status).toBe(201);
     expect(mockedQuery.mock.calls[1]?.[1]).toEqual(expectedParams);
-    const expires = client.query.mock.calls[0]?.[1]?.at(5) as Date;
+    const expires = mockedQuery.mock.calls[2]?.[1]?.at(5) as Date;
     expect(expires.getTime()).toBeGreaterThanOrEqual(earliest);
     expect(expires.getTime()).toBeLessThanOrEqual(Date.now() + 86400 * 1000);
   });
@@ -211,15 +209,14 @@ describe("V1 bearer routes", () => {
   it("does not soft-delete when archive object cleanup fails", async () => {
     mockedQuery.mockResolvedValueOnce(result([{ ownerSub: owner, profileId }]));
     const client = { query: vi.fn()
-      .mockResolvedValueOnce(result([{ archive_object_key: "archives/a.zip", archive_deleted_at: null, oss_profile_id: profileId, profile_snapshot: link.profile_snapshot }]))
-      .mockResolvedValueOnce(result([profile])) };
+      .mockResolvedValueOnce(result([{ archive_object_key: "archives/a.zip", archive_deleted_at: null, oss_profile_id: profileId, profile_snapshot: link.profile_snapshot }])) };
     mockedTransaction.mockImplementation(async (callback) => callback(client as never));
     vi.mocked(deleteObject).mockRejectedValueOnce(new Error("S3 unavailable"));
 
     const response = await deleteLink(request("/api/v1/links"), { params: Promise.resolve({ id: linkId }) });
 
     expect(response.status).toBe(500);
-    expect(client.query).toHaveBeenCalledTimes(2);
+    expect(client.query).toHaveBeenCalledTimes(1);
   });
 
   it("passes archive layout through and attempts ZIP cleanup when persistence fails", async () => {

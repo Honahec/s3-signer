@@ -1,6 +1,7 @@
-import { POST as postLink } from "@/app/api/links/route";
+import { NextResponse } from "next/server";
 import { readJson } from "@/lib/api";
-import { apiKeyError, requireApiKey } from "@/lib/api-keys";
+import { requireApiKey, apiKeyError } from "@/lib/api-keys";
+import { createDownloadLink } from "@/lib/create-links";
 import { resolveLinkProfile } from "@/lib/link-profiles";
 import { createV1LinkSchema } from "@/lib/validators";
 
@@ -11,11 +12,7 @@ export async function POST(request: Request) {
     const key = await requireApiKey(request);
     const payload = createV1LinkSchema.parse(await readJson(request));
     const profile = await resolveLinkProfile(key, payload.profile);
-    const response = await postLink(request, {
-      automation: { profile, payload: { ...payload, profileId: profile.id } },
-    });
-    if (!response.ok) response.headers.set("Cache-Control", "no-store");
-    return response;
+    return NextResponse.json(await createDownloadLink(profile, payload), { status: 201 });
   } catch (error) {
     return apiKeyError(error);
   }

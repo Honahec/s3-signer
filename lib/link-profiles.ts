@@ -5,7 +5,7 @@ import { HttpError } from "@/lib/api";
 import type { ApiKeyScope } from "@/lib/api-keys";
 import { mapProfile, query } from "@/lib/db";
 
-async function requireActiveProfile(ownerSub: string, id: string) {
+export async function requireActiveProfile(ownerSub: string, id: string) {
   const { rows: [profile] } = await query(
     "SELECT * FROM oss_profiles WHERE owner_sub = $1 AND id = $2 AND disabled_at IS NULL",
     [ownerSub, id]
