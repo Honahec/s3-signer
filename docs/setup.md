@@ -1,5 +1,7 @@
 # Deploy S3 Signer
 
+**English** | [中文](setup.zh.md)
+
 ## Quick Start
 
 Create a `.env` file:

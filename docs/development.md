@@ -1,12 +1,16 @@
 # Development
 
-Use Node 24 and the pnpm version in package.json. From the repository root run:
+**English** | [中文](development.zh.md)
+
+Use Node 24 (`nvm use` reads `.nvmrc`) and the pnpm version in package.json. From the repository root run:
 
 ```sh
 npm install --global "$(node -p 'require("./package.json").packageManager')"
 pnpm install --frozen-lockfile
 pnpm check
 ```
+
+`pnpm lint` uses ESLint with the Next.js Core Web Vitals, React Hooks and TypeScript rules. Repeat runs reuse a content-based cache under `node_modules/.cache/eslint/`. Remove that directory after upgrading lint plugins to force a full local scan. CI starts with a fresh lint cache.
 
 For interactive development, configure PostgreSQL and the variables in [.env.example](../.env.example), then run `pnpm dev`.
 

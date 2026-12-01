@@ -1,0 +1,31 @@
+# API Key 与自动化
+
+[English](api.md) | **中文**
+
+应用接口仅接受各自声明的 GET 或 POST，包括认证和公开下载接口。其他方法返回 HTTP 405。健康检查使用 GET。对下载链接发送 HEAD 不会消耗下载次数。
+
+登录后，打开控制台的 **API Key** 页签创建、复制或撤销密钥。每个密钥都可以绑定一个 OSS 配置或设置过期时间。创建时保存完整的 `s3s_…` 令牌，之后控制台只显示前缀。
+
+密钥管理使用网页端的 OIDC 会话。`GET /api/api-keys` 列出尚未撤销的密钥。`POST /api/api-keys` 接受 `name`，可选字段为 `profileId` 和 `expiresInSeconds`。`POST /api/api-keys/:id/revoke` 立即撤销密钥。
+
+控制台使用 `POST /api/oss-profiles/:id` 更新配置，使用 `POST /api/oss-profiles/:id/disable` 停用配置，使用 `POST /api/links/:id/delete` 删除链接。这些使用会话认证的操作和密钥撤销都要求设置 `Content-Type: application/json`，请求体为空时也需要设置。
+
+在应用域名上调用以下接口时，请发送 `Authorization: Bearer <token>`。
+
+| 接口 | 用途 |
+| --- | --- |
+| `POST /api/v1/links` | 为单个 `objectKey` 创建链接。 |
+| `POST /api/v1/archives` | 将 1–1000 个 `objectKeys` 流式写入 ZIP。`archiveLayout` 默认为 `preserve`，使用 `flat` 可去掉目录层级。显式指定的 `downloadFilename` 必须以 `.zip` 结尾。 |
+| `GET /api/v1/links/:id` | 返回 `{ link }`，包含过期时间与已提供的下载次数 `downloadsServed`。 |
+| `POST /api/v1/links/:id/delete` | 删除链接，并同步删除关联的临时 ZIP（如有）。 |
+
+两个创建接口都返回 `201 { url, link }`。`validForSeconds` 默认值为 `86400`，传 `null` 表示永久有效。`maxDownloads` 和 `downloadFilename` 均为可选字段。
+
+密钥已绑定配置时，省略 `profile` 即使用该配置，指定其他 UUID 或名称会返回 `403`。对于未绑定的密钥，省略 `profile` 时会使用所有者当前启用的默认配置，也可以传入已启用配置的 UUID 或完整名称。如果有多个同名配置，接口返回 `409`，此时应使用 UUID。配置不存在或已停用时返回 `404`。查询与删除仅限密钥所有者的链接，绑定密钥还受配置范围限制。访问范围以外的链接会返回 `404`。
+
+```bash
+curl -fsS https://gurl.honahec.cc/api/v1/links \
+  -H "Authorization: Bearer $S3_SIGNER_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"profile":"aliyun-hz","objectKey":"releases/v1.0.0.zip","maxDownloads":10}'
+```

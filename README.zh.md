@@ -15,10 +15,10 @@ S3 Signer 为兼容 S3 的对象存储生成下载短链接。用户通过 Pocke
 
 ## 快速开始
 
-使用 Docker Compose 部署应用和 PostgreSQL，在 Pocket ID 注册回调地址，然后在控制台添加一个 OSS 配置。[部署指南](docs/setup.md)
+使用 Docker Compose 部署应用和 PostgreSQL，在 Pocket ID 注册回调地址，然后在控制台添加一个 OSS 配置。[部署指南](docs/setup.zh.md)
 
-- [API Key 与自动化](docs/api.md)
-- [升级、故障排查与存储权限](docs/operations.md)
-- [本地开发与检查](docs/development.md)
+- [API Key 与自动化](docs/api.zh.md)
+- [升级、故障排查与存储权限](docs/operations.zh.md)
+- [本地开发与检查](docs/development.zh.md)
 - [更新日志](CHANGELOG.md)
 - [报告安全问题](SECURITY.md)
