@@ -79,8 +79,8 @@ export function ArchiveLinkFields({
         onProfileChange={onProfileChange}
       />
       <Field>
-        <FieldLabel>Object keys</FieldLabel>
-        <Textarea
+        <FieldLabel htmlFor="archive-keys">Object keys</FieldLabel>
+        <Textarea id="archive-keys"
           value={archiveObjectKeysInput}
           onChange={(event) => onArchiveObjectKeysInputChange(event.target.value)}
           placeholder={"reports/a.pdf\nreports/b.csv\nimages/chart.png"}
@@ -89,12 +89,12 @@ export function ArchiveLinkFields({
         />
       </Field>
       <Field>
-        <FieldLabel>Search objects</FieldLabel>
+        <FieldLabel htmlFor="archive-search">Search objects</FieldLabel>
         <InputGroup>
           <InputGroupAddon>
             <SearchIcon />
           </InputGroupAddon>
-          <InputGroupInput
+          <InputGroupInput id="archive-search"
             value={objectSearch}
             onChange={(event) => onObjectSearchChange(event.target.value)}
             onKeyDown={(event) => {
@@ -113,6 +113,7 @@ export function ArchiveLinkFields({
           </InputGroupAddon>
         </InputGroup>
       </Field>
+      <p role="status" className="text-sm text-muted-foreground">{archiveObjectKeys.length} selected</p>
       {objects.length ? (
         <div className="grid gap-2 md:grid-cols-2">
           {objects.map((object) => (
@@ -146,7 +147,7 @@ export function ArchiveLinkFields({
             Turn off to place every selected file at the ZIP root.
           </FieldDescription>
         </FieldContent>
-        <Switch
+        <Switch aria-label="Keep bucket folders"
           checked={preserveArchivePaths}
           onCheckedChange={onPreserveArchivePathsChange}
         />
@@ -178,6 +179,7 @@ function ArchiveObjectCandidate({
   return (
     <button
       type="button"
+      aria-pressed={selected}
       className={`flex min-w-0 items-center justify-between gap-2 rounded-lg border bg-background px-3 py-2 text-left text-sm transition-colors hover:bg-muted ${
         selected ? "border-primary bg-primary/5" : ""
       }`}

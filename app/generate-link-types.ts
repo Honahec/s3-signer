@@ -30,7 +30,7 @@ export interface GenerateLinkPanelProps {
   readonly onOpenProfile: () => void;
   readonly onOpenObjectBrowser: () => void;
   readonly onCreateSingleLink: (event: FormEvent<HTMLFormElement>) => void;
-  readonly onCreateArchiveLink: (payload: ArchiveCreatePayload) => Promise<boolean>;
+  readonly onCreateArchiveLink: (payload: ArchiveCreatePayload) => Promise<void>;
   readonly onSearchArchiveObjects: () => void;
 }
 

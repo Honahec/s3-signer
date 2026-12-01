@@ -1,98 +1,24 @@
 "use client";
 
-import {
-  type FormEvent,
-  type ReactNode,
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-} from "react";
+import { type FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { ConfirmActionDialog, type Confirmation } from "@/app/confirm-action-dialog";
 import { signOut } from "next-auth/react";
 import { toast } from "sonner";
-import {
-  CheckCircleIcon,
-  CopyIcon,
-  FileIcon,
-  KeyRoundIcon,
-  Loader2Icon,
-  LogOutIcon,
-  MoonIcon,
-  MoreHorizontalIcon,
-  PlusIcon,
-  RefreshCwIcon,
-  SunIcon,
-  Trash2Icon,
-} from "lucide-react";
+import { LogOutIcon, MoonIcon, RefreshCwIcon, SunIcon } from "lucide-react";
 import { useTheme } from "next-themes";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardAction,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import {
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/components/ui/empty";
-import {
-  Field,
-  FieldContent,
-  FieldDescription,
-  FieldGroup,
-  FieldLabel,
-  FieldSet,
-  FieldTitle,
-} from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import { Switch } from "@/components/ui/switch";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { GenerateLinkPanel, type ArchiveCreatePayload } from "@/app/generate-link-panel";
 import { ObjectBrowserDialog } from "@/app/object-browser-dialog";
 import { ApiKeysPanel } from "@/app/api-keys-panel";
-import { api, formatDate, messageOf } from "@/app/dashboard-utils";
-import type {
-  LinkResponse,
-  ObjectInfo,
-  PublicApiKey,
-  PublicOssProfile,
-} from "@/lib/types";
+import { api, messageOf } from "@/app/dashboard-utils";
+import type { LinkResponse, ObjectInfo, PublicOssProfile } from "@/lib/types";
+import { BusyIcon } from "@/app/generate-link-shared";
+import { ProfilesPanel } from "@/app/profiles-panel";
+import { ProfileDialog } from "@/app/profile-dialog";
+import { HistoryPanel } from "@/app/history-panel";
 
 interface DashboardClientProps {
   user: {
@@ -102,37 +28,13 @@ interface DashboardClientProps {
   };
 }
 
-interface ProfileFormState {
-  name: string;
-  endpoint: string;
-  region: string;
-  bucket: string;
-  accessKeyId: string;
-  secretAccessKey: string;
-  sessionToken: string;
-  forcePathStyle: boolean;
-  isDefault: boolean;
-}
-
-const defaultProfileForm: ProfileFormState = {
-  name: "",
-  endpoint: "https://s3.oss-cn-hangzhou.aliyuncs.com",
-  region: "oss-cn-hangzhou",
-  bucket: "",
-  accessKeyId: "",
-  secretAccessKey: "",
-  sessionToken: "",
-  forcePathStyle: false,
-  isDefault: false,
-};
-
 export function DashboardClient({ user }: DashboardClientProps) {
   const { resolvedTheme, setTheme } = useTheme();
   const [profiles, setProfiles] = useState<PublicOssProfile[]>([]);
   const [links, setLinks] = useState<LinkResponse[]>([]);
-  const [apiKeys, setApiKeys] = useState<PublicApiKey[]>([]);
-  const [apiKeysLoading, setApiKeysLoading] = useState(true);
-  const [apiKeysError, setApiKeysError] = useState<string | null>(null);
+  const queryClient = useQueryClient();
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const [selectedProfileId, setSelectedProfileId] = useState("");
   const [objectKey, setObjectKey] = useState("");
   const [validForSeconds, setValidForSeconds] = useState("86400");
@@ -143,13 +45,8 @@ export function DashboardClient({ user }: DashboardClientProps) {
   const [editingProfile, setEditingProfile] = useState<PublicOssProfile | null>(
     null,
   );
-  const [profileForm, setProfileForm] =
-    useState<ProfileFormState>(defaultProfileForm);
   const [objects, setObjects] = useState<ObjectInfo[]>([]);
   const [objectSearch, setObjectSearch] = useState("");
-  const [continuationToken, setContinuationToken] = useState<string | null>(
-    null,
-  );
   const [nextContinuationToken, setNextContinuationToken] = useState<
     string | undefined
   >();
@@ -205,18 +102,10 @@ export function DashboardClient({ user }: DashboardClientProps) {
     setLinks(data.links);
   }, []);
 
-  const refreshApiKeys = useCallback(async () => {
-    setApiKeysLoading(true);
-    setApiKeysError(null);
-    try {
-      const data = await api<{ keys: PublicApiKey[] }>("/api/api-keys");
-      setApiKeys(data.keys);
-    } catch (caught) {
-      setApiKeysError(messageOf(caught));
-    } finally {
-      setApiKeysLoading(false);
-    }
-  }, []);
+  const refreshApiKeys = useCallback(() =>
+    queryClient.invalidateQueries({ queryKey: ["api-keys", user.id] }),
+    [queryClient, user.id],
+  );
 
   const refreshAll = useCallback(async () => {
     await runBusy("refresh", async () => {
@@ -255,7 +144,7 @@ export function DashboardClient({ user }: DashboardClientProps) {
         },
       );
       setLinks((current) => [data.link, ...current]);
-      await copyText(data.url);
+      await navigator.clipboard.writeText(data.url);
       toast.success("Download link copied.");
       setObjectKey("");
       setDownloadFilename("");
@@ -269,10 +158,9 @@ export function DashboardClient({ user }: DashboardClientProps) {
   }: ArchiveCreatePayload) {
     if (!selectedProfileId) {
       toast.error("Create an OSS profile first.");
-      return false;
+      return;
     }
 
-    let succeeded = false;
     await runBusy("create-archive", async () => {
       const payload = {
         profileId: selectedProfileId,
@@ -291,44 +179,14 @@ export function DashboardClient({ user }: DashboardClientProps) {
         },
       );
       setLinks((current) => [data.link, ...current]);
-      await copyText(data.url);
-      succeeded = true;
+      await navigator.clipboard.writeText(data.url);
       toast.success("ZIP link copied.");
-    });
-    return succeeded;
-  }
-
-  async function saveProfile(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    await runBusy("save-profile", async () => {
-      const payload = {
-        ...profileForm,
-        sessionToken: profileForm.sessionToken || null,
-      };
-      const path = editingProfile
-        ? `/api/oss-profiles/${editingProfile.id}`
-        : "/api/oss-profiles";
-      const data = await api<{ profile: PublicOssProfile }>(path, {
-        method: "POST",
-        body: JSON.stringify(payload),
-      });
-
-      await Promise.all([
-        refreshProfiles(),
-        ...(editingProfile ? [refreshApiKeys()] : []),
-      ]);
-      setSelectedProfileId(data.profile.id);
-      setProfileDialogOpen(false);
-      toast.success(
-        editingProfile ? "OSS profile updated." : "OSS profile saved.",
-      );
     });
   }
 
   async function loadObjects(
     next = false,
     queryOverride?: string,
-    continuationOverride?: string | null,
   ) {
     if (!selectedProfileId) {
       return;
@@ -342,11 +200,6 @@ export function DashboardClient({ user }: DashboardClientProps) {
       });
       if (next && nextContinuationToken) {
         params.set("continuationToken", nextContinuationToken);
-      } else {
-        const token = continuationOverride ?? continuationToken;
-        if (token) {
-          params.set("continuationToken", token);
-        }
       }
 
       const data = await api<{
@@ -355,30 +208,45 @@ export function DashboardClient({ user }: DashboardClientProps) {
         nextContinuationToken?: string;
       }>(`/api/objects?${params.toString()}`);
       setObjects(data.objects.filter((obj) => !obj.key.endsWith("/")));
-      setContinuationToken(next ? (nextContinuationToken ?? null) : null);
       setNextContinuationToken(data.nextContinuationToken);
     });
   }
 
-  async function deleteLink(link: LinkResponse) {
-    if (!window.confirm(`Delete link for ${link.objectKey}?`)) {
-      return;
-    }
-    await runBusy(`delete-link:${link.id}`, async () => {
-      await api(`/api/links/${link.id}/delete`, { method: "POST" });
-      setLinks((current) => current.filter((item) => item.id !== link.id));
-      toast.success("Download link deleted.");
+  function deleteLink(link: LinkResponse) {
+    setConfirmOpen(true);
+    setConfirmation({
+      title: `Delete ${link.objectKey}?`,
+      description: "This download link will stop working.",
+      action: "Delete",
+      triggerId: `delete-link-${link.id}`,
+      fallbackId: "cleanup-links",
+      submit: async () => {
+        await runBusy(`delete-link:${link.id}`, async () => {
+          await api(`/api/links/${link.id}/delete`, { method: "POST" });
+          setLinks((current) => current.filter((item) => item.id !== link.id));
+          setConfirmOpen(false);
+          toast.success("Download link deleted.");
+        });
+      },
     });
   }
 
-  async function deleteProfile(profile: PublicOssProfile) {
-    if (!window.confirm(`Disable profile ${profile.name}?`)) {
-      return;
-    }
-    await runBusy(`delete-profile:${profile.id}`, async () => {
-      await api(`/api/oss-profiles/${profile.id}/disable`, { method: "POST" });
-      await Promise.all([refreshProfiles(), refreshLinks(), refreshApiKeys()]);
-      toast.success("OSS profile disabled.");
+  function deleteProfile(profile: PublicOssProfile) {
+    setConfirmOpen(true);
+    setConfirmation({
+      title: `Disable ${profile.name}?`,
+      description: "Links and API keys bound to this profile will stop working.",
+      action: "Disable",
+      triggerId: `profile-actions-${profile.id}`,
+      fallbackId: "add-profile",
+      submit: async () => {
+        await runBusy(`delete-profile:${profile.id}`, async () => {
+          await api(`/api/oss-profiles/${profile.id}/disable`, { method: "POST" });
+          await Promise.all([refreshProfiles(), refreshLinks(), refreshApiKeys()]);
+          setConfirmOpen(false);
+          toast.success("OSS profile disabled.");
+        });
+      },
     });
   }
 
@@ -399,7 +267,7 @@ export function DashboardClient({ user }: DashboardClientProps) {
 
   async function copyLink(url: string, id: string) {
     await runBusy(`copy-link:${id}`, async () => {
-      await copyText(url);
+      await navigator.clipboard.writeText(url);
       toast.success("Download link copied.");
     });
   }
@@ -416,23 +284,11 @@ export function DashboardClient({ user }: DashboardClientProps) {
 
   function openNewProfile() {
     setEditingProfile(null);
-    setProfileForm(defaultProfileForm);
     setProfileDialogOpen(true);
   }
 
   function openEditProfile(profile: PublicOssProfile) {
     setEditingProfile(profile);
-    setProfileForm({
-      name: profile.name,
-      endpoint: profile.endpoint,
-      region: profile.region,
-      bucket: profile.bucket,
-      accessKeyId: profile.accessKeyId,
-      secretAccessKey: "",
-      sessionToken: "",
-      forcePathStyle: profile.forcePathStyle,
-      isDefault: profile.isDefault,
-    });
     setProfileDialogOpen(true);
   }
 
@@ -440,14 +296,13 @@ export function DashboardClient({ user }: DashboardClientProps) {
     const initialQuery = objectKey;
     setObjects([]);
     setObjectSearch(initialQuery);
-    setContinuationToken(null);
     setNextContinuationToken(undefined);
     setObjectDialogOpen(true);
-    void loadObjects(false, initialQuery, null);
+    void loadObjects(false, initialQuery);
   }
 
   function searchArchiveObjects() {
-    void loadObjects(false, objectSearch, null);
+    void loadObjects(false, objectSearch);
   }
 
   const isDark = resolvedTheme === "dark";
@@ -542,7 +397,7 @@ export function DashboardClient({ user }: DashboardClientProps) {
               validForSeconds={validForSeconds}
               maxDownloads={maxDownloads}
               downloadFilename={downloadFilename}
-              isObjectSearchBusy={isBusy("objects-search")}
+              isObjectSearchBusy={isBusy("objects-search") || isBusy("objects-next")}
               isSingleLinkBusy={isBusy("create-link")}
               isArchiveBusy={isBusy("create-archive")}
               onProfileChange={setSelectedProfileId}
@@ -560,362 +415,53 @@ export function DashboardClient({ user }: DashboardClientProps) {
           </TabsContent>
 
           <TabsContent value="profiles">
-            <Card>
-              <CardHeader>
-                <CardTitle>OSS Profiles</CardTitle>
-                <CardDescription>
-                  {profiles.length} active profiles
-                </CardDescription>
-                <CardAction>
-                  <Button type="button" onClick={openNewProfile}>
-                    <PlusIcon data-icon="inline-start" />
-                    Add profile
-                  </Button>
-                </CardAction>
-              </CardHeader>
-              <CardContent>
-                {profiles.length ? (
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Name</TableHead>
-                        <TableHead>Bucket</TableHead>
-                        <TableHead>Endpoint</TableHead>
-                        <TableHead>Status</TableHead>
-                        <TableHead className="text-right">Actions</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {profiles.map((profile) => (
-                        <TableRow key={profile.id}>
-                          <TableCell className="font-medium">
-                            {profile.name}
-                          </TableCell>
-                          <TableCell>{profile.bucket}</TableCell>
-                          <TableCell className="max-w-80 truncate">
-                            {profile.endpoint}
-                          </TableCell>
-                          <TableCell>
-                            {profile.isDefault ? (
-                              <Badge>Default</Badge>
-                            ) : (
-                              <Badge variant="secondary">Active</Badge>
-                            )}
-                          </TableCell>
-                          <TableCell className="text-right">
-                            <ProfileActions
-                              profile={profile}
-                              onEdit={openEditProfile}
-                              onTest={testProfile}
-                              onDefault={setDefaultProfile}
-                              onDelete={deleteProfile}
-                              isBusy={isBusy}
-                            />
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                ) : (
-                  <Empty>
-                    <EmptyHeader>
-                      <EmptyMedia variant="icon">
-                        <KeyRoundIcon />
-                      </EmptyMedia>
-                      <EmptyTitle>No OSS profiles</EmptyTitle>
-                      <EmptyDescription>
-                        Add a profile to sign download URLs.
-                      </EmptyDescription>
-                    </EmptyHeader>
-                    <EmptyContent>
-                      <Button type="button" onClick={openNewProfile}>
-                        <PlusIcon data-icon="inline-start" />
-                        Add profile
-                      </Button>
-                    </EmptyContent>
-                  </Empty>
-                )}
-              </CardContent>
-            </Card>
-          </TabsContent>
-
-          <TabsContent value="api-keys">
-            <ApiKeysPanel
+            <ProfilesPanel
               profiles={profiles}
-              keys={apiKeys}
-              loading={apiKeysLoading}
-              error={apiKeysError}
-              onReload={() => void refreshApiKeys()}
-              onKeyCreated={(key) =>
-                setApiKeys((current) => [key, ...current])
-              }
-              onKeyRevoked={(id) =>
-                setApiKeys((current) => current.filter((key) => key.id !== id))
-              }
+              openNewProfile={openNewProfile}
+              openEditProfile={openEditProfile}
+              testProfile={testProfile}
+              setDefaultProfile={setDefaultProfile}
+              deleteProfile={deleteProfile}
+              isBusy={isBusy}
             />
           </TabsContent>
 
+          <TabsContent value="api-keys">
+            <ApiKeysPanel profiles={profiles} ownerId={user.id} />
+          </TabsContent>
+
           <TabsContent value="history">
-            <Card>
-              <CardHeader>
-                <CardTitle>History</CardTitle>
-                <CardDescription>{links.length} recent links</CardDescription>
-                <CardAction>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={cleanupLinks}
-                    disabled={isBusy("cleanup-links")}
-                  >
-                    <BusyIcon
-                      busy={isBusy("cleanup-links")}
-                      idle={<Trash2Icon data-icon="inline-start" />}
-                    />
-                    Cleanup
-                  </Button>
-                </CardAction>
-              </CardHeader>
-              <CardContent>
-                {links.length ? (
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Object</TableHead>
-                        <TableHead>Profile</TableHead>
-                        <TableHead>Expires</TableHead>
-                        <TableHead>Downloads</TableHead>
-                        <TableHead>Status</TableHead>
-                        <TableHead className="text-right">Actions</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {links.map((link) => (
-                        <TableRow key={link.id}>
-                          <TableCell className="max-w-80 truncate font-medium">
-                            {link.objectKey}
-                          </TableCell>
-                          <TableCell>{link.profileName}</TableCell>
-                          <TableCell>{formatDate(link.validUntil)}</TableCell>
-                          <TableCell>
-                            {link.downloadsServed}
-                            {link.maxDownloads ? ` / ${link.maxDownloads}` : ""}
-                          </TableCell>
-                          <TableCell>
-                            <LinkStatus link={link} />
-                          </TableCell>
-                          <TableCell className="text-right">
-                            <div className="flex justify-end gap-2">
-                              <Tooltip>
-                                <TooltipTrigger
-                                  render={
-                                    <Button
-                                      variant="outline"
-                                      size="icon-xs"
-                                      onClick={() =>
-                                        copyLink(link.downloadUrl, link.id)
-                                      }
-                                      disabled={isBusy(`copy-link:${link.id}`)}
-                                    />
-                                  }
-                                >
-                                  <BusyIcon
-                                    busy={isBusy(`copy-link:${link.id}`)}
-                                    idle={<CopyIcon />}
-                                  />
-                                  <span className="sr-only">Copy</span>
-                                </TooltipTrigger>
-                                <TooltipContent>Copy</TooltipContent>
-                              </Tooltip>
-                              <Tooltip>
-                                <TooltipTrigger
-                                  render={
-                                    <Button
-                                      variant="destructive"
-                                      size="icon-xs"
-                                      onClick={() => deleteLink(link)}
-                                      disabled={isBusy(
-                                        `delete-link:${link.id}`,
-                                      )}
-                                    />
-                                  }
-                                >
-                                  <BusyIcon
-                                    busy={isBusy(`delete-link:${link.id}`)}
-                                    idle={<Trash2Icon />}
-                                  />
-                                  <span className="sr-only">Delete</span>
-                                </TooltipTrigger>
-                                <TooltipContent>Delete</TooltipContent>
-                              </Tooltip>
-                            </div>
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                ) : (
-                  <Empty>
-                    <EmptyHeader>
-                      <EmptyMedia variant="icon">
-                        <FileIcon />
-                      </EmptyMedia>
-                      <EmptyTitle>No links yet</EmptyTitle>
-                      <EmptyDescription>
-                        Generated links will appear here.
-                      </EmptyDescription>
-                    </EmptyHeader>
-                  </Empty>
-                )}
-              </CardContent>
-            </Card>
+            <HistoryPanel
+              links={links}
+              cleanupLinks={cleanupLinks}
+              copyLink={copyLink}
+              deleteLink={deleteLink}
+              isBusy={isBusy}
+            />
           </TabsContent>
         </Tabs>
       </div>
 
-      <Dialog open={profileDialogOpen} onOpenChange={setProfileDialogOpen}>
-        <DialogContent className="sm:max-w-2xl">
-          <form onSubmit={saveProfile}>
-            <DialogHeader>
-              <DialogTitle>
-                {editingProfile ? "Edit OSS Profile" : "Add OSS Profile"}
-              </DialogTitle>
-              <DialogDescription>
-                S3-compatible credentials are encrypted before storage.
-              </DialogDescription>
-            </DialogHeader>
-            <div className="py-4">
-              <FieldGroup>
-                <div className="grid gap-4 md:grid-cols-2">
-                  <Field>
-                    <FieldLabel>Name</FieldLabel>
-                    <Input
-                      value={profileForm.name}
-                      onChange={(event) =>
-                        setProfileFormField("name", event.target.value)
-                      }
-                      required
-                    />
-                  </Field>
-                  <Field>
-                    <FieldLabel>Bucket</FieldLabel>
-                    <Input
-                      value={profileForm.bucket}
-                      onChange={(event) =>
-                        setProfileFormField("bucket", event.target.value)
-                      }
-                      required
-                    />
-                  </Field>
-                </div>
-                <Field>
-                  <FieldLabel>Endpoint</FieldLabel>
-                  <Input
-                    value={profileForm.endpoint}
-                    onChange={(event) =>
-                      setProfileFormField("endpoint", event.target.value)
-                    }
-                    required
-                  />
-                </Field>
-                <div className="grid gap-4 md:grid-cols-2">
-                  <Field>
-                    <FieldLabel>Region</FieldLabel>
-                    <Input
-                      value={profileForm.region}
-                      onChange={(event) =>
-                        setProfileFormField("region", event.target.value)
-                      }
-                      required
-                    />
-                  </Field>
-                  <Field>
-                    <FieldLabel>Access key ID</FieldLabel>
-                    <Input
-                      value={profileForm.accessKeyId}
-                      onChange={(event) =>
-                        setProfileFormField("accessKeyId", event.target.value)
-                      }
-                      required
-                    />
-                  </Field>
-                </div>
-                <Field>
-                  <FieldLabel>Secret access key</FieldLabel>
-                  <Input
-                    value={profileForm.secretAccessKey}
-                    onChange={(event) =>
-                      setProfileFormField("secretAccessKey", event.target.value)
-                    }
-                    type="password"
-                    required={!editingProfile}
-                    placeholder={editingProfile ? "Unchanged" : undefined}
-                  />
-                </Field>
-                <Field>
-                  <FieldLabel>Session token</FieldLabel>
-                  <Input
-                    value={profileForm.sessionToken}
-                    onChange={(event) =>
-                      setProfileFormField("sessionToken", event.target.value)
-                    }
-                    type="password"
-                    placeholder="Optional"
-                  />
-                </Field>
-                <FieldSet>
-                  <Field orientation="horizontal">
-                    <Switch
-                      checked={profileForm.forcePathStyle}
-                      onCheckedChange={(checked) =>
-                        setProfileFormField("forcePathStyle", checked)
-                      }
-                    />
-                    <FieldContent>
-                      <FieldTitle>Force path style</FieldTitle>
-                      <FieldDescription>
-                        Use only when your S3-compatible endpoint requires it.
-                      </FieldDescription>
-                    </FieldContent>
-                  </Field>
-                  {!editingProfile && (
-                    <Field orientation="horizontal">
-                      <Switch
-                        checked={profileForm.isDefault}
-                        onCheckedChange={(checked) =>
-                          setProfileFormField("isDefault", checked)
-                        }
-                      />
-                      <FieldContent>
-                        <FieldTitle>Default profile</FieldTitle>
-                        <FieldDescription>
-                          New links start with this profile selected.
-                        </FieldDescription>
-                      </FieldContent>
-                    </Field>
-                  )}
-                </FieldSet>
-              </FieldGroup>
-            </div>
-            <DialogFooter>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setProfileDialogOpen(false)}
-              >
-                Cancel
-              </Button>
-              <Button type="submit" disabled={isBusy("save-profile")}>
-                <BusyIcon
-                  busy={isBusy("save-profile")}
-                  idle={<CheckCircleIcon data-icon="inline-start" />}
-                />
-                Save
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+      {profileDialogOpen && (
+        <ProfileDialog
+          editingProfile={editingProfile}
+          onClose={() => setProfileDialogOpen(false)}
+          onSaved={async (id) => {
+            await Promise.all([refreshProfiles(), refreshApiKeys()]);
+            setSelectedProfileId(id);
+          }}
+        />
+      )}
+
+      {confirmation && (
+        <ConfirmActionDialog
+          confirmation={confirmation}
+          busy={[...busyActions].some((key) => key.startsWith("delete-"))}
+          open={confirmOpen}
+          onClose={() => setConfirmOpen(false)}
+          onClosed={() => setConfirmation(null)}
+        />
+      )}
 
       <ObjectBrowserDialog
         open={objectDialogOpen}
@@ -923,7 +469,7 @@ export function DashboardClient({ user }: DashboardClientProps) {
         objectSearch={objectSearch}
         objects={objects}
         nextContinuationToken={nextContinuationToken}
-        isObjectSearchBusy={isBusy("objects-search")}
+        isObjectSearchBusy={isBusy("objects-search") || isBusy("objects-next")}
         onOpenChange={setObjectDialogOpen}
         onObjectSearchChange={setObjectSearch}
         onSearch={searchArchiveObjects}
@@ -936,101 +482,4 @@ export function DashboardClient({ user }: DashboardClientProps) {
     </main>
   );
 
-  function setProfileFormField<T extends keyof ProfileFormState>(
-    key: T,
-    value: ProfileFormState[T],
-  ) {
-    setProfileForm((current) => ({ ...current, [key]: value }));
-  }
-}
-
-function ProfileActions({
-  profile,
-  onEdit,
-  onTest,
-  onDefault,
-  onDelete,
-  isBusy,
-}: {
-  profile: PublicOssProfile;
-  onEdit: (profile: PublicOssProfile) => void;
-  onTest: (profile: PublicOssProfile) => void;
-  onDefault: (profile: PublicOssProfile) => void;
-  onDelete: (profile: PublicOssProfile) => void;
-  isBusy: (key: string) => boolean;
-}) {
-  const testing = isBusy(`test-profile:${profile.id}`);
-  const settingDefault = isBusy(`default-profile:${profile.id}`);
-  const deleting = isBusy(`delete-profile:${profile.id}`);
-
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            disabled={testing || settingDefault || deleting}
-          >
-            <BusyIcon
-              busy={testing || settingDefault || deleting}
-              idle={<MoreHorizontalIcon />}
-            />
-            <span className="sr-only">Open actions</span>
-          </Button>
-        }
-      />
-      <DropdownMenuContent align="end">
-        <DropdownMenuGroup>
-          <DropdownMenuItem onClick={() => onEdit(profile)}>
-            Edit
-          </DropdownMenuItem>
-          <DropdownMenuItem disabled={testing} onClick={() => onTest(profile)}>
-            {testing && <Loader2Icon className="animate-spin" />}
-            Test
-          </DropdownMenuItem>
-          {!profile.isDefault && (
-            <DropdownMenuItem
-              disabled={settingDefault}
-              onClick={() => onDefault(profile)}
-            >
-              {settingDefault && <Loader2Icon className="animate-spin" />}
-              Set default
-            </DropdownMenuItem>
-          )}
-          <DropdownMenuItem
-            variant="destructive"
-            disabled={deleting}
-            onClick={() => onDelete(profile)}
-          >
-            {deleting && <Loader2Icon className="animate-spin" />}
-            Disable
-          </DropdownMenuItem>
-        </DropdownMenuGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
-
-function BusyIcon({ busy, idle }: { busy: boolean; idle: ReactNode }) {
-  if (busy) {
-    return <Loader2Icon data-icon="inline-start" className="animate-spin" />;
-  }
-
-  return idle;
-}
-
-function LinkStatus({ link }: { link: LinkResponse }) {
-  if (link.isDisabled) {
-    return <Badge variant="destructive">Profile disabled</Badge>;
-  }
-  if (link.isExpired) {
-    return <Badge variant="secondary">Inactive</Badge>;
-  }
-  return <Badge>Active</Badge>;
-}
-
-async function copyText(value: string) {
-  await navigator.clipboard.writeText(value);
 }

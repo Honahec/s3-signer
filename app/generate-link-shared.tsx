@@ -30,14 +30,15 @@ export function ProfileField({
   readonly selectedProfileId: string;
   readonly onProfileChange: (profileId: string) => void;
 }) {
+  const id = useId();
   return (
     <Field>
-      <FieldLabel>OSS profile</FieldLabel>
+      <FieldLabel htmlFor={id}>OSS profile</FieldLabel>
       <Select
         value={selectedProfileId}
         onValueChange={(value) => onProfileChange(value ?? "")}
       >
-        <SelectTrigger className="w-full">
+        <SelectTrigger id={id} className="w-full">
           <SelectValue placeholder="Select profile" />
         </SelectTrigger>
         <SelectContent>
@@ -67,11 +68,12 @@ export function ObjectKeyField({
   readonly onObjectKeyChange: (objectKey: string) => void;
   readonly onOpenObjectBrowser: () => void;
 }) {
+  const id = useId();
   return (
     <Field>
-      <FieldLabel>Object key</FieldLabel>
+      <FieldLabel htmlFor={id}>Object key</FieldLabel>
       <InputGroup>
-        <InputGroupInput
+        <InputGroupInput id={id}
           value={objectKey}
           onChange={(event) => onObjectKeyChange(event.target.value)}
           placeholder="archives/report.zip"
@@ -142,12 +144,14 @@ export function LinkOptions({
   onMaxDownloadsChange,
   onDownloadFilenameChange,
 }: LinkOptionProps) {
+  const downloadsId = useId();
+  const filenameId = useId();
   return (
     <div className="grid gap-4 md:grid-cols-3">
       <ValidityField value={validForSeconds} onValueChange={onValidForSecondsChange} />
       <Field>
-        <FieldLabel>Max downloads</FieldLabel>
-        <Input
+        <FieldLabel htmlFor={downloadsId}>Max downloads</FieldLabel>
+        <Input id={downloadsId}
           value={maxDownloads}
           onChange={(event) => onMaxDownloadsChange(event.target.value)}
           inputMode="numeric"
@@ -155,8 +159,8 @@ export function LinkOptions({
         />
       </Field>
       <Field>
-        <FieldLabel>Filename</FieldLabel>
-        <Input
+        <FieldLabel htmlFor={filenameId}>Filename</FieldLabel>
+        <Input id={filenameId}
           value={downloadFilename}
           onChange={(event) => onDownloadFilenameChange(event.target.value)}
           placeholder={filenamePlaceholder}

@@ -29,6 +29,7 @@ import {
   TableCell,
   TableRow,
 } from "@/components/ui/table";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { BusyIcon } from "@/app/generate-link-shared";
 import { formatBytes } from "@/lib/format";
@@ -76,6 +77,7 @@ export function ObjectBrowserDialog({
               <SearchIcon />
             </InputGroupAddon>
             <InputGroupInput
+              aria-label="Search by object key"
               value={objectSearch}
               onChange={(event) => onObjectSearchChange(event.target.value)}
               onKeyDown={(event) => {
@@ -97,7 +99,9 @@ export function ObjectBrowserDialog({
             </InputGroupAddon>
           </InputGroup>
           <div className="min-w-0 max-w-full max-h-96 overflow-auto rounded-lg border">
-            {objects.length ? (
+            {isObjectSearchBusy ? (
+              <div role="status" className="p-3"><span className="sr-only">Loading objects…</span><Skeleton className="h-9 w-full" /></div>
+            ) : objects.length ? (
               <Table className="table-fixed">
                 <colgroup>
                   <col />
@@ -122,6 +126,7 @@ export function ObjectBrowserDialog({
                           type="button"
                           size="sm"
                           variant="outline"
+                          aria-label={`Select ${object.key}`}
                           onClick={() => onSelect(object.key)}
                         >
                           Select

@@ -9,10 +9,6 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { ArchiveLinkFields } from "@/app/archive-link-fields";
-import {
-  ArchiveProgressIndicator,
-  archiveStages,
-} from "@/app/archive-progress-indicator";
 import { BusyIcon } from "@/app/generate-link-shared";
 import { ARCHIVE_LAYOUTS } from "@/lib/archive-layout";
 import type {
@@ -60,9 +56,6 @@ export function GenerateLinkPanel({
   const [archiveObjectKeysInput, setArchiveObjectKeysInput] = useState("");
   const [archiveFilename, setArchiveFilename] = useState("bundle.zip");
   const [preserveArchivePaths, setPreserveArchivePaths] = useState(true);
-  const [archiveProgress, setArchiveProgress] = useState(0);
-  const [archiveStageIndex, setArchiveStageIndex] = useState(0);
-
   const archiveObjectKeys = useMemo(
     () => parseObjectKeys(archiveObjectKeysInput),
     [archiveObjectKeysInput],
@@ -75,16 +68,7 @@ export function GenerateLinkPanel({
       return;
     }
 
-    setArchiveProgress(12);
-    setArchiveStageIndex(0);
-    const tick = window.setInterval(() => {
-      setArchiveProgress((current) => Math.min(current + 8, 88));
-      setArchiveStageIndex((current) =>
-        Math.min(current + 1, archiveStages.length - 2),
-      );
-    }, 900);
-
-    const succeeded = await onCreateArchiveLink({
+    await onCreateArchiveLink({
       objectKeys: archiveObjectKeys,
       downloadFilename: archiveFilename.trim() || null,
       archiveLayout: preserveArchivePaths
@@ -92,18 +76,7 @@ export function GenerateLinkPanel({
         : ARCHIVE_LAYOUTS.flat,
     });
 
-    window.clearInterval(tick);
-    if (succeeded) {
-      setArchiveProgress(100);
-      setArchiveStageIndex(archiveStages.length - 1);
-      window.setTimeout(() => {
-        setArchiveProgress(0);
-        setArchiveStageIndex(0);
-      }, 1400);
-    } else {
-      setArchiveProgress(0);
-      setArchiveStageIndex(0);
-    }
+
   }
 
   function appendObjectKey(nextObjectKey: string) {
@@ -197,11 +170,9 @@ export function GenerateLinkPanel({
                   onAppendObjectKey={appendObjectKey}
                   onRemoveObjectKey={removeObjectKey}
                 />
-                <ArchiveProgressIndicator
-                  visible={isArchiveBusy || archiveProgress > 0}
-                  value={archiveProgress}
-                  stage={archiveStages[archiveStageIndex]}
-                />
+                <div role="status" className="text-sm text-muted-foreground">
+                  {isArchiveBusy ? "Creating ZIP archive…" : ""}
+                </div>
                 <div className="flex justify-end">
                   <Button
                     type="submit"

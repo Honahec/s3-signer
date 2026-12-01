@@ -1,4 +1,6 @@
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Skeleton } from "@/components/ui/skeleton";
 import { CopyIcon, KeyRoundIcon, Loader2Icon, PlusIcon, Trash2Icon } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -67,23 +69,21 @@ const UNBOUND = "unbound";
 
 interface ApiKeysPanelProps {
   readonly profiles: readonly PublicOssProfile[];
-  readonly keys: readonly PublicApiKey[];
-  readonly loading: boolean;
-  readonly error: string | null;
-  readonly onReload: () => void;
-  readonly onKeyCreated: (key: PublicApiKey) => void;
-  readonly onKeyRevoked: (id: string) => void;
+  readonly ownerId: string;
 }
 
-export function ApiKeysPanel({
-  profiles,
-  keys,
-  loading,
-  error,
-  onReload,
-  onKeyCreated,
-  onKeyRevoked,
-}: ApiKeysPanelProps) {
+export function ApiKeysPanel({ profiles, ownerId }: ApiKeysPanelProps) {
+  const client = useQueryClient();
+  const queryKey = ["api-keys", ownerId];
+  const { data: keys = [], isPending: loading, error, refetch } = useQuery({
+    queryKey,
+    queryFn: async ({ signal }) =>
+      (await api<{ keys: PublicApiKey[] }>("/api/api-keys", { signal })).keys,
+    retry: 1,
+  });
+  const cancel = useRef<HTMLButtonElement>(null);
+  const revokeTrigger = useRef<HTMLButtonElement | null>(null);
+  const createTrigger = useRef<HTMLButtonElement>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [name, setName] = useState("");
   const [profileId, setProfileId] = useState(UNBOUND);
@@ -117,7 +117,7 @@ export function ApiKeysPanel({
           }),
         },
       );
-      onKeyCreated(data.key);
+      void client.invalidateQueries({ queryKey });
       setIssuedToken(data.token);
       setName("");
       setProfileId(UNBOUND);
@@ -135,7 +135,7 @@ export function ApiKeysPanel({
     setRevoking(true);
     try {
       await api(`/api/api-keys/${revokeKey.id}/revoke`, { method: "POST" });
-      onKeyRevoked(revokeKey.id);
+      void client.invalidateQueries({ queryKey });
       setRevokeKey(null);
       toast.success("API key revoked.");
     } catch (caught) {
@@ -164,7 +164,7 @@ export function ApiKeysPanel({
             Bearer tokens for programmatic access to the v1 API.
           </CardDescription>
           <CardAction>
-            <Button type="button" onClick={() => setCreateOpen(true)} disabled={loading}>
+            <Button type="button" onClick={() => setCreateOpen(true)} ref={createTrigger} disabled={loading}>
               <PlusIcon data-icon="inline-start" />
               Create key
             </Button>
@@ -173,15 +173,16 @@ export function ApiKeysPanel({
         <CardContent>
           {error && (
             <div role="alert" className="mb-4 flex items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
-              <span>{error}</span>
-              <Button type="button" variant="outline" size="sm" onClick={onReload} disabled={loading}>
+              <span>{messageOf(error)}</span>
+              <Button type="button" variant="outline" size="sm" onClick={() => void refetch()} disabled={loading}>
                 Retry
               </Button>
             </div>
           )}
           {loading && keys.length === 0 ? (
-            <div className="flex min-h-48 items-center justify-center text-muted-foreground">
-              <Loader2Icon className="mr-2 size-4 animate-spin" /> Loading API keys…
+            <div role="status" className="space-y-2">
+              <span className="sr-only">Loading API keys…</span>
+              <Skeleton className="h-9 w-full" /><Skeleton className="h-9 w-full" />
             </div>
           ) : keys.length ? (
             <Table>
@@ -208,7 +209,7 @@ export function ApiKeysPanel({
                       <ApiKeyStatus keyItem={key} />
                     </TableCell>
                     <TableCell className="text-right">
-                      <Button type="button" variant="destructive" size="icon-xs" onClick={() => setRevokeKey(key)} aria-label={`Revoke ${key.name}`}>
+                      <Button type="button" variant="destructive" size="icon-xs" onClick={(event) => { revokeTrigger.current = event.currentTarget; setRevokeKey(key); }} aria-label={`Revoke ${key.name}`}>
                         <Trash2Icon />
                       </Button>
                     </TableCell>
@@ -216,7 +217,7 @@ export function ApiKeysPanel({
                 ))}
               </TableBody>
             </Table>
-          ) : (
+          ) : error ? null : (
             <Empty>
               <EmptyHeader>
                 <EmptyMedia variant="icon"><KeyRoundIcon /></EmptyMedia>
@@ -243,7 +244,7 @@ export function ApiKeysPanel({
               <Field>
                 <FieldLabel id="api-key-profile">Profile</FieldLabel>
                 <Select value={profileId} onValueChange={(value) => value !== null && setProfileId(value)}>
-                  <SelectTrigger className="w-full" aria-labelledby="api-key-profile">
+                  <SelectTrigger className="w-full" aria-labelledby="api-key-profile" aria-describedby="api-key-profile-help" aria-invalid={profileUnavailable}>
                     <SelectValue>
                       {selectedProfile?.name ?? (profileUnavailable ? "Unavailable profile" : "Any enabled profile")}
                     </SelectValue>
@@ -255,7 +256,7 @@ export function ApiKeysPanel({
                     ))}
                   </SelectContent>
                 </Select>
-                <FieldDescription>
+                <FieldDescription id="api-key-profile-help">
                   {profileUnavailable
                     ? "This profile is no longer available. Choose a profile to continue."
                     : "An unbound key can use any of your enabled profiles."}
@@ -288,13 +289,13 @@ export function ApiKeysPanel({
       </Dialog>
 
       <AlertDialog open={revokeKey !== null} onOpenChange={(open) => !open && !revoking && setRevokeKey(null)}>
-        <AlertDialogContent>
+        <AlertDialogContent initialFocus={cancel} finalFocus={() => revokeTrigger.current?.isConnected ? revokeTrigger.current : createTrigger.current}>
           <AlertDialogHeader>
             <AlertDialogTitle>Revoke {revokeKey?.name}?</AlertDialogTitle>
             <AlertDialogDescription>This immediately disables the token and cannot be undone.</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={revoking}>Cancel</AlertDialogCancel>
+            <AlertDialogCancel ref={cancel} disabled={revoking}>Cancel</AlertDialogCancel>
             <AlertDialogAction variant="destructive" onClick={revoke} disabled={revoking}>
               {revoking && <Loader2Icon className="animate-spin" data-icon="inline-start" />} Revoke
             </AlertDialogAction>
