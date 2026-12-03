@@ -5,10 +5,12 @@
 ### English
 
 - Container images include the release version and bilingual changelog notes. The GHCR description links to the corresponding changelog section.
+- Update Alpine packages in the runtime image and remove the bundled npm CLI.
 
 ### 中文
 
 - 容器镜像附带版本号和中英文更新说明，GHCR 的镜像简介链接到对应版本的更新日志。
+- 更新运行镜像中的 Alpine 系统包，并移除内置的 npm 命令行工具。
 
 ## v2.3.0
 
