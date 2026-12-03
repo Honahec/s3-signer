@@ -4,6 +4,20 @@
 
 S3 Signer 为兼容 S3 的对象存储生成下载短链接。用户通过 Pocket ID（OIDC）登录后，可以保存加密的 OSS 配置、浏览对象并创建公开链接。每次访问有效链接时，服务都会生成一个短时有效的预签名 URL，并将下载请求重定向到对象存储。
 
+<!-- release-info:start -->
+[版本 v2.3.0](https://github.com/Honahec/s3-signer/releases/tag/v2.3.0) · [更新日志](https://github.com/Honahec/s3-signer/blob/v2.3.0/CHANGELOG.md#v230)
+
+<details>
+<summary>v2.3.0 更新内容</summary>
+
+- 应用接口仅接受 GET 或 POST。健康检查使用 GET，对下载链接发送 HEAD 会返回 405，也不会消耗下载次数。
+- 删除链接和停用配置支持键盘确认；ZIP 表单在实际创建归档期间显示忙碌状态。
+- 支持流式 ZIP64 归档，小归档只需一次存储上传请求。
+- 增加自动化应用检查、依赖审查和运行镜像扫描。pnpm 发版流程见开发指南。
+
+</details>
+<!-- release-info:end -->
+
 ## 功能
 
 - 使用 Pocket ID 登录，按 OIDC 管理员组控制访问权限。
@@ -20,5 +34,4 @@ S3 Signer 为兼容 S3 的对象存储生成下载短链接。用户通过 Pocke
 - [API Key 与自动化](docs/api.zh.md)
 - [升级、故障排查与存储权限](docs/operations.zh.md)
 - [本地开发与检查](docs/development.zh.md)
-- [更新日志](CHANGELOG.md)
 - [报告安全问题](SECURITY.md)

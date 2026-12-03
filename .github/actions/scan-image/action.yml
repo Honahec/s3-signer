@@ -12,7 +12,34 @@ runs:
   steps:
     - if: inputs.build == 'true'
       working-directory: ${{ inputs.context }}
-      run: docker build --platform linux/amd64 --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" -t s3-signer:candidate .
+      run: |
+        repository="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+        revision=$(git rev-parse HEAD)
+        version=$(node -p 'require("./package.json").version')
+        changelog="$repository/blob/$revision/CHANGELOG.md#v${version//./}"
+        notes=$(node scripts/release-notes.mjs)
+        highlight=$(awk '/^[-*] / { print substr($0, 3); exit }' <<< "$notes")
+        intro="S3 Signer v$version creates short download links for S3-compatible storage."
+        description="$intro See CHANGELOG at $changelog"
+        highlighted_description="$intro $highlight See CHANGELOG at $changelog"
+        if (( ${#highlighted_description} <= 512 )); then
+          description=$highlighted_description
+        fi
+
+        # Keep the OCI annotations when storing the local candidate for scanning.
+        args=(--platform linux/amd64 --provenance=mode=min
+          --output type=image,name=s3-signer:candidate,oci-mediatypes=true)
+        for label in \
+          "org.opencontainers.image.title=S3 Signer" \
+          "org.opencontainers.image.version=$version" \
+          "org.opencontainers.image.revision=$revision" \
+          "org.opencontainers.image.source=$repository" \
+          "org.opencontainers.image.description=$description" \
+          "org.opencontainers.image.documentation=$changelog" \
+          "io.github.honahec.s3-signer.changelog=$notes"; do
+          args+=(--label "$label" --annotation "index,manifest:$label")
+        done
+        docker buildx build "${args[@]}" .
       shell: bash
     - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
       with:

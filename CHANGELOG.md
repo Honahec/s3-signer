@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### English
+
+- Container images include the release version and bilingual changelog notes. The GHCR description links to the corresponding changelog section.
+
+### 中文
+
+- 容器镜像附带版本号和中英文更新说明，GHCR 的镜像简介链接到对应版本的更新日志。
+
 ## v2.3.0
 
 ### English
