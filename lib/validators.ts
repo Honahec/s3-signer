@@ -87,7 +87,10 @@ export const createApiKeySchema = z.strictObject({
 });
 
 export const listObjectsSchema = z.object({
-  profileId: z.string().uuid(),
+  profileId: z.string().refine((id) => z.uuid().safeParse(id.startsWith("remote-") ? id.slice(7) : id).success),
   query: z.string().trim().max(1024).optional().default(""),
   continuationToken: z.string().max(4096).optional(),
 });
+
+export const createDashboardLinkSchema = createLinkSchema.extend({ profileId: listObjectsSchema.shape.profileId });
+export const createDashboardArchiveSchema = createArchiveSchema.extend({ profileId: listObjectsSchema.shape.profileId });

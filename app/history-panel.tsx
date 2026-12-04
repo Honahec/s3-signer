@@ -11,12 +11,14 @@ import { BusyIcon } from "@/app/generate-link-shared";
 
 export function HistoryPanel({
   links,
+  unavailableSources,
   cleanupLinks,
   copyLink,
   deleteLink,
   isBusy,
 }: {
   links: readonly LinkResponse[];
+  unavailableSources: readonly string[];
   cleanupLinks: () => void;
   copyLink: (url: string, id: string) => void;
   deleteLink: (link: LinkResponse) => void;
@@ -44,7 +46,12 @@ export function HistoryPanel({
           </Button>
         </CardAction>
       </CardHeader>
-      <CardContent>
+      <CardContent className="flex flex-col gap-3">
+        {unavailableSources.length > 0 && (
+          <p role="status" className="wrap-anywhere text-sm text-muted-foreground">
+            Link history is currently unavailable from {unavailableSources.join(", ")}.
+          </p>
+        )}
         {links.length ? (
           <Table>
             <TableHeader>

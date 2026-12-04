@@ -20,6 +20,17 @@
 
 使用网页端的 OIDC 会话，通过 `GET /api/oss-profiles/:id/shares` 查询自己配置的可选接收方和现有分享。`POST /api/oss-profiles/:id/shares` 接收 `recipientId`，返回 `shareId`。通过 `POST /api/oss-profiles/:id/shares/:shareId/revoke` 撤销该次分享。两个写操作都需要 `Content-Type: application/json`。
 
+### 邀请链接
+
+在 **OSS Profiles** 中打开配置的操作菜单，选择 **Invitation links**。设置链接有效期和可发放的授权次数，生成后在关闭对话框之前复制链接。
+
+- 在分享端打开链接，登录后点击 **Accept here**，即可获得和 **Share profile** 相同的权限。
+- 在已配对的接收实例中，打开 **OSS Profiles → Accept invitation** 并粘贴链接。所有者在分享端的 **Invitation links → Cross-instance requests** 中查看接收方账号和实例地址，然后批准申请。接收方点击 **Refresh status** 即可看到共享配置。
+
+每次成功发放授权扣减一次。预览和等待审批期间保留全部剩余次数，同一账号重复接受同一个邀请会获得相同结果。过期或点击 **Revoke link** 后，停止接受和批准邀请。已经发放的权限可在本地的 **Share profile** 或跨实例的 **Cross-instance requests** 中撤销，对应的下载短链也会失效。
+
+分享端保存 OSS 凭据，负责浏览对象、生成单文件和 ZIP 短链，并提供下载历史。配对步骤见[跨实例配置分享](operations.zh.md#跨实例配置分享)。
+
 ## v1 API
 
 在应用域名上调用以下接口时，请发送 `Authorization: Bearer <token>`。

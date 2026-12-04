@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { KeyRoundIcon, Loader2Icon, MoreHorizontalIcon, PlusIcon } from "lucide-react";
+import { KeyRoundIcon, Link2Icon, Loader2Icon, MoreHorizontalIcon, PlusIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -7,11 +7,16 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem,
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { DashboardOssProfile, PublicOssProfile } from "@/lib/types";
+import type { IncomingProfileInvitation } from "@/lib/invitation-types";
+import { AcceptProfileInvitationDialog } from "@/app/accept-profile-invitation-dialog";
 import { BusyIcon } from "@/app/generate-link-shared";
 import { ProfileShareDialog } from "@/app/profile-share-dialog";
+import { ProfileInvitationsDialog } from "@/app/profile-invitations-dialog";
 
 export function ProfilesPanel({
   profiles,
+  imports,
+  refreshProfiles,
   openNewProfile,
   openEditProfile,
   testProfile,
@@ -20,6 +25,8 @@ export function ProfilesPanel({
   isBusy,
 }: {
   profiles: readonly DashboardOssProfile[];
+  imports: readonly IncomingProfileInvitation[];
+  refreshProfiles: () => Promise<void>;
   openNewProfile: () => void;
   openEditProfile: (profile: PublicOssProfile) => void;
   testProfile: (profile: PublicOssProfile) => void;
@@ -29,15 +36,26 @@ export function ProfilesPanel({
 }) {
   const [sharingProfile, setSharingProfile] = useState<PublicOssProfile | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
+  const [invitationProfile, setInvitationProfile] = useState<PublicOssProfile | null>(null);
+  const [invitationsOpen, setInvitationsOpen] = useState(false);
+  const [acceptMounted, setAcceptMounted] = useState(false);
+  const [acceptOpen, setAcceptOpen] = useState(false);
 
   return (
     <Card>
-      <CardHeader>
+      <CardHeader className="max-sm:has-data-[slot=card-action]:grid-cols-1">
         <CardTitle>OSS Profiles</CardTitle>
         <CardDescription>
           {profiles.length} active {profiles.length === 1 ? "profile" : "profiles"}
         </CardDescription>
-        <CardAction>
+        <CardAction className="flex flex-wrap gap-2 max-sm:col-start-1 max-sm:row-span-1 max-sm:row-start-auto max-sm:justify-self-start">
+          <Button type="button" id="accept-profile-invitation" variant="outline" onClick={() => {
+            setAcceptMounted(true);
+            setAcceptOpen(true);
+          }}>
+            <Link2Icon data-icon="inline-start" />
+            Accept invitation
+          </Button>
           <Button type="button" id="add-profile" onClick={openNewProfile}>
             <PlusIcon data-icon="inline-start" />
             Add profile
@@ -61,9 +79,8 @@ export function ProfilesPanel({
                 <TableRow key={profile.id}>
                   <TableCell className="whitespace-normal wrap-anywhere">
                     <div className="font-medium">{profile.name}</div>
-                    {"sharedBy" in profile && (
-                      <div className="text-xs text-muted-foreground">From {profile.sharedBy}</div>
-                    )}
+                    {"sharedBy" in profile && <div className="text-xs text-muted-foreground">From {profile.sharedBy}</div>}
+                    {"sourceOrigin" in profile && <div className="text-xs text-muted-foreground md:hidden">{profile.sourceOrigin}</div>}
                     <div className="text-xs text-muted-foreground sm:hidden">{profile.bucket}</div>
                   </TableCell>
                   <TableCell className="hidden max-w-56 truncate sm:table-cell">{profile.bucket}</TableCell>
@@ -72,7 +89,7 @@ export function ProfilesPanel({
                   </TableCell>
                   <TableCell>
                     {"sharedBy" in profile ? (
-                      <Badge variant="outline">Shared</Badge>
+                      <Badge variant="outline">{"sourceOrigin" in profile ? "Remote" : "Shared"}</Badge>
                     ) : profile.isDefault ? (
                       <Badge>Default</Badge>
                     ) : (
@@ -87,6 +104,10 @@ export function ProfilesPanel({
                         onShare={() => {
                           setSharingProfile(profile);
                           setShareOpen(true);
+                        }}
+                        onInvitations={() => {
+                          setInvitationProfile(profile);
+                          setInvitationsOpen(true);
                         }}
                         onTest={testProfile}
                         onDefault={setDefaultProfile}
@@ -107,7 +128,7 @@ export function ProfilesPanel({
               </EmptyMedia>
               <EmptyTitle>No OSS profiles</EmptyTitle>
               <EmptyDescription>
-                Add a profile to sign download URLs.
+                Add a profile or accept an invitation to sign download URLs.
               </EmptyDescription>
             </EmptyHeader>
             <EmptyContent>
@@ -127,6 +148,14 @@ export function ProfilesPanel({
           onClosed={() => setSharingProfile(null)}
         />
       )}
+      {invitationProfile && (
+        <ProfileInvitationsDialog profile={invitationProfile} open={invitationsOpen}
+          onClose={() => setInvitationsOpen(false)} onClosed={() => setInvitationProfile(null)} />
+      )}
+      {acceptMounted && (
+        <AcceptProfileInvitationDialog imports={imports} refresh={refreshProfiles} open={acceptOpen}
+          onClose={() => setAcceptOpen(false)} onClosed={() => setAcceptMounted(false)} />
+      )}
     </Card>
   );
 }
@@ -135,6 +164,7 @@ function ProfileActions({
   profile,
   onEdit,
   onShare,
+  onInvitations,
   onTest,
   onDefault,
   onDelete,
@@ -143,6 +173,7 @@ function ProfileActions({
   profile: PublicOssProfile;
   onEdit: (profile: PublicOssProfile) => void;
   onShare: () => void;
+  onInvitations: () => void;
   onTest: (profile: PublicOssProfile) => void;
   onDefault: (profile: PublicOssProfile) => void;
   onDelete: (profile: PublicOssProfile) => void;
@@ -178,6 +209,7 @@ function ProfileActions({
             Edit
           </DropdownMenuItem>
           <DropdownMenuItem onClick={onShare}>Share profile</DropdownMenuItem>
+          <DropdownMenuItem onClick={onInvitations}>Invitation links</DropdownMenuItem>
           <DropdownMenuItem disabled={testing} onClick={() => onTest(profile)}>
             {testing && <Loader2Icon className="animate-spin" />}
             Test

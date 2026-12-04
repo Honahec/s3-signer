@@ -151,6 +151,54 @@ async function migrateSchema(db: PoolClient) {
     WHERE revoked_at IS NULL
   `);
   await db.query(`
+    CREATE TABLE IF NOT EXISTS profile_invitations (
+      id uuid PRIMARY KEY,
+      profile_id uuid NOT NULL REFERENCES oss_profiles(id),
+      issuer text NOT NULL,
+      client_id text NOT NULL,
+      token_hash text NOT NULL UNIQUE,
+      max_uses integer NOT NULL CHECK (max_uses > 0),
+      uses integer NOT NULL DEFAULT 0 CHECK (uses BETWEEN 0 AND max_uses),
+      expires_at timestamptz NOT NULL,
+      revoked_at timestamptz,
+      created_at timestamptz NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS idx_profile_invitations_profile ON profile_invitations(profile_id, created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS profile_invite_claims (
+      id uuid PRIMARY KEY,
+      invite_id uuid NOT NULL REFERENCES profile_invitations(id),
+      recipient_origin text NOT NULL,
+      recipient_key text NOT NULL,
+      recipient_name text NOT NULL,
+      decision text NOT NULL CHECK (decision IN ('pending', 'accepted', 'declined')),
+      local_share_id uuid REFERENCES oss_profile_shares(id),
+      revoked_at timestamptz,
+      created_at timestamptz NOT NULL DEFAULT now(),
+      UNIQUE (invite_id, recipient_origin, recipient_key)
+    );
+
+    CREATE TABLE IF NOT EXISTS profile_invite_imports (
+      id uuid PRIMARY KEY,
+      issuer text NOT NULL,
+      client_id text NOT NULL,
+      owner_sub text NOT NULL,
+      source_origin text NOT NULL,
+      claim_id uuid NOT NULL,
+      profile_name text NOT NULL,
+      created_at timestamptz NOT NULL DEFAULT now(),
+      UNIQUE (issuer, client_id, owner_sub, source_origin, claim_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS profile_peer_requests (
+      origin text NOT NULL,
+      id uuid NOT NULL,
+      expires_at timestamptz NOT NULL,
+      PRIMARY KEY (origin, id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_profile_peer_requests_expires ON profile_peer_requests(expires_at);
+  `);
+  await db.query(`
     CREATE TABLE IF NOT EXISTS oidc_logout_receipts (
       issuer text NOT NULL,
       client_id text NOT NULL,
@@ -204,6 +252,11 @@ async function migrateSchema(db: PoolClient) {
   await db.query(
     "ALTER TABLE download_links ADD COLUMN IF NOT EXISTS profile_share_id uuid REFERENCES oss_profile_shares(id)"
   );
+  await db.query(`
+    ALTER TABLE download_links ADD COLUMN IF NOT EXISTS profile_invite_claim_id uuid REFERENCES profile_invite_claims(id);
+    CREATE INDEX IF NOT EXISTS idx_download_links_claim ON download_links(profile_invite_claim_id, created_at DESC)
+      WHERE profile_invite_claim_id IS NOT NULL;
+  `);
   await db.query(
     "CREATE INDEX IF NOT EXISTS idx_download_links_profile ON download_links(oss_profile_id)"
   );

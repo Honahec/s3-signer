@@ -42,6 +42,18 @@ curl -fsS "$PUBLIC_APP_URL/api/ops/oidc-access" \
 
 发送 `"action":"resume"` 可解除本地停用，用户仍需重新完成授权登录。若停权范围也涵盖用户已分享的公开链接，还需撤销相应短链。
 
+## 跨实例配置分享
+
+将两端的 `PUBLIC_APP_URL` 设为各自控制台的 HTTPS 源地址。用 `openssl rand -hex 32` 为每对实例生成独立密钥。在两端分别设置 `PROFILE_SHARE_PEERS`，用 JSON 对象将对方的源地址映射到同一个密钥。源地址保留显式端口，省略末尾的斜杠。例如，在 `https://signer-a.example` 上设置如下环境变量。
+
+```dotenv
+PROFILE_SHARE_PEERS='{"https://signer-b.example":"<64-hex-key>"}'
+```
+
+在 `https://signer-b.example` 上使用 `https://signer-a.example` 作为 JSON 对象的键，值填入同一个生成的密钥。将此变量保存在服务端配置中。两端执行 `docker compose up -d app` 应用修改。两个实例可以各自使用独立的 Pocket ID 和 PostgreSQL。接收端通过可信的 TLS 证书访问分享端的 HTTPS 应用地址。分享端所有者仍需在控制台逐笔批准跨实例申请。
+
+轮换密钥时，两端都配置新密钥并重新创建应用容器。若要撤销现有权限和对应短链，在分享端打开 **Invitation links → Cross-instance requests → Revoke access**。从 `PROFILE_SHARE_PEERS` 中移除对端会停止实例之间的请求，已发放的公开短链按各自授权的撤销状态处理。
+
 ## OSS RAM 权限
 
 给应用保存的 OSS AccessKey 授予目标桶和对象所需的权限。
@@ -72,3 +84,4 @@ MODE=debug
 升级前，记录运行中容器的镜像摘要并备份 PostgreSQL。将 `IMAGE_TAG` 设为上一个稳定版本，执行 `docker compose pull app && docker compose up -d app`。用 GET 检查 `/api/healthz`，然后访问测试链接并确认能下载文件。若要精确指定镜像，在 Compose 覆盖文件中将应用镜像设为 `ghcr.io/honahec/s3-signer@sha256:…`。回退时使用相同的数据库和加密密钥，并提前确认旧镜像兼容已执行的数据库迁移。
 
 回退到支持配置分享之前的镜像时，先清理因撤销分享而失效的短链。旧镜像仅根据短链和配置记录处理下载。
+回退到支持配置邀请链接之前的镜像时，同样先清理已撤销跨实例授权对应的短链。

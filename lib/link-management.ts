@@ -8,10 +8,21 @@ import { deleteObject, signDownloadUrl } from "@/lib/s3";
 import { publicLink } from "@/lib/serializers";
 import type { ProfileSnapshot } from "@/lib/types";
 
-type LinkScope = string | ApiKeyScope;
+type RemoteLinkScope = { claimId: string };
+type LinkScope = string | ApiKeyScope | RemoteLinkScope;
+
+function historyScope(scope: string | RemoteLinkScope) {
+  return typeof scope === "string"
+    ? { where: "l.owner_sub = $1 AND l.profile_invite_claim_id IS NULL", value: scope }
+    : { where: "l.profile_invite_claim_id = $1", value: scope.claimId };
+}
 
 function linkFilter(scope: LinkScope, id: string) {
-  const ownedLink = "l.id = $1 AND l.owner_sub = $2 AND l.deleted_at IS NULL";
+  const link = "l.id = $1 AND l.deleted_at IS NULL";
+  if (typeof scope !== "string" && "claimId" in scope) {
+    return { where: `${link} AND l.profile_invite_claim_id = $2`, values: [id, scope.claimId] };
+  }
+  const ownedLink = `${link} AND l.owner_sub = $2 AND l.profile_invite_claim_id IS NULL`;
   if (typeof scope === "string") {
     return { where: ownedLink, values: [id, scope] };
   }
@@ -23,15 +34,17 @@ function linkFilter(scope: LinkScope, id: string) {
 
 const linkProfiles = `FROM download_links l
   JOIN oss_profiles p ON p.id = l.oss_profile_id
-  LEFT JOIN oss_profile_shares s ON s.id = l.profile_share_id`;
+  LEFT JOIN oss_profile_shares s ON s.id = l.profile_share_id
+  LEFT JOIN profile_invite_claims c ON c.id = l.profile_invite_claim_id`;
 
-const linkDetails = `SELECT l.*, p.disabled_at AS profile_disabled_at, s.revoked_at AS share_revoked_at
+const linkDetails = `SELECT l.*, p.disabled_at AS profile_disabled_at, COALESCE(s.revoked_at, c.revoked_at) AS share_revoked_at
   ${linkProfiles}`;
 
-export async function listLinks(ownerSub: string) {
+export async function listLinks(scope: string | RemoteLinkScope) {
+  const { where, value } = historyScope(scope);
   const { rows } = await query(
-    `${linkDetails} WHERE l.owner_sub = $1 AND l.deleted_at IS NULL ORDER BY l.created_at DESC LIMIT 100`,
-    [ownerSub],
+    `${linkDetails} WHERE ${where} AND l.deleted_at IS NULL ORDER BY l.created_at DESC LIMIT 100`,
+    [value],
   );
   return rows.map((row) => publicLink(mapLink(row), row.profile_disabled_at, row.share_revoked_at));
 }
@@ -51,7 +64,7 @@ export async function redeemLink(id: string) {
     const { rows: [row] } = await client.query(
       `SELECT l.object_key, l.valid_until, l.max_downloads, l.downloads_served,
          l.download_filename, l.profile_snapshot, p.access_key_id, p.encrypted_secret_access_key,
-         p.encrypted_session_token, p.disabled_at, s.revoked_at AS share_revoked_at
+         p.encrypted_session_token, p.disabled_at, COALESCE(s.revoked_at, c.revoked_at) AS share_revoked_at
        ${linkProfiles}
        WHERE l.id = $1 AND l.deleted_at IS NULL FOR UPDATE OF l`,
       [id],
@@ -129,13 +142,14 @@ export async function deleteLink(scope: LinkScope, id: string) {
   });
 }
 
-export async function cleanupLinks(ownerSub: string) {
+export async function cleanupLinks(scope: string | RemoteLinkScope) {
+  const { where, value } = historyScope(scope);
   return withTransaction(async (client) => {
     const { rows } = await client.query<CleanupRow>(
-      `${cleanupRows} WHERE l.owner_sub = $1 AND l.deleted_at IS NULL
-       AND (l.valid_until <= now() OR l.downloads_served >= l.max_downloads OR s.revoked_at IS NOT NULL)
+      `${cleanupRows} WHERE ${where} AND l.deleted_at IS NULL
+       AND (l.valid_until <= now() OR l.downloads_served >= l.max_downloads OR COALESCE(s.revoked_at, c.revoked_at) IS NOT NULL)
        ORDER BY l.id FOR UPDATE OF l`,
-      [ownerSub]
+      [value]
     );
     for (const row of rows) await removeLockedLink(client, row);
     return rows.length;

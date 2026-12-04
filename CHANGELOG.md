@@ -9,6 +9,7 @@
 - Configure Pocket ID to revoke a user's web sessions and API keys after consent or group access is withdrawn. Operators can also suspend a user locally.
 - New API keys bind to one enabled profile and expire after 30 days by default. Clients that omit `profileId` use their owner's enabled default profile.
 - Share OSS profiles with other signed-in S3 Signer users. Revoking a share removes their access and disables the download links they created through it.
+- Create profile invitation links with an expiration and a maximum number of acceptances. Users on the same instance accept directly, and the owner approves requests from paired instances.
 
 ### 中文
 
@@ -17,6 +18,7 @@
 - 配置 Pocket ID 联动后，用户撤销应用授权或失去允许组时会撤销其网页会话和 API key。运维也可以在应用中停用用户。
 - 新 API key 绑定一个启用的 profile，默认有效期为 30 天。省略 `profileId` 的请求将使用所有者启用的默认配置。
 - 可将 OSS 配置分享给其他已登录的 S3 Signer 用户。撤销分享会移除对方的访问权限，并使对方通过此次分享创建的下载短链失效。
+- 可创建带有效期和接受次数上限的配置邀请链接。同实例用户可直接接受，来自已配对实例的申请须经配置所有者批准。
 
 ## v2.3.0
 

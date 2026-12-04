@@ -6,6 +6,7 @@ import { HttpError } from "@/lib/api";
 import { mapLink, query, withTransaction } from "@/lib/db";
 import { toJsonbParam } from "@/lib/db-json";
 import { buildDownloadUrl } from "@/lib/env";
+import { lockRemoteProfileGrant } from "@/lib/profile-invitations";
 import { lockActiveProfileShare, type UsableProfile } from "@/lib/profile-shares";
 import { isDebugMode } from "@/lib/runtime-mode";
 import { deleteObject } from "@/lib/s3";
@@ -22,11 +23,12 @@ function validUntil(seconds: number | null) {
   return seconds === null ? null : new Date(Date.now() + seconds * 1000);
 }
 
-async function insertLink(shareId: string | undefined, sql: string, values: unknown[]) {
-  if (!shareId) return query(sql, values);
+async function insertLink(share: UsableProfile["share"], sql: string, values: unknown[]) {
+  if (!share) return query(sql, values);
   return withTransaction(async (client) => {
     // ZIP generation may take place before the owner revokes the share.
-    await lockActiveProfileShare(client, shareId);
+    if (share.remote) await lockRemoteProfileGrant(client, share.id);
+    else await lockActiveProfileShare(client, share.id);
     return client.query(sql, values);
   });
 }
@@ -35,12 +37,12 @@ export async function createDownloadLink(
   profile: UsableProfile,
   payload: Omit<z.infer<typeof createLinkSchema>, "profileId">
 ) {
-  const result = await insertLink(profile.share?.id,
+  const result = await insertLink(profile.share,
     `INSERT INTO download_links (
       id, owner_sub, oss_profile_id, profile_snapshot, object_key,
-      valid_until, max_downloads, download_filename, profile_share_id
+      valid_until, max_downloads, download_filename, profile_share_id, profile_invite_claim_id
     )
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
     RETURNING *`,
     [
       randomUUID(),
@@ -51,7 +53,8 @@ export async function createDownloadLink(
       validUntil(payload.validForSeconds),
       payload.maxDownloads ?? null,
       payload.downloadFilename || null,
-      profile.share?.id ?? null,
+      profile.share?.remote ? null : profile.share?.id ?? null,
+      profile.share?.remote ? profile.share.id : null,
     ]
   );
 
@@ -65,7 +68,8 @@ export async function createArchiveLink(
 ) {
   const linkId = randomUUID();
   const ownerSub = profile.share?.recipientSub ?? profile.ownerSub;
-  const archiveKey = `s3-signer-archives/${ownerSub}/${linkId}.zip`;
+  const archivePrefix = profile.share?.remote ? `remote/${profile.share.id}` : ownerSub;
+  const archiveKey = `s3-signer-archives/${archivePrefix}/${linkId}.zip`;
   const downloadFilename = payload.downloadFilename ?? `${linkId}.zip`;
 
   try {
@@ -80,13 +84,13 @@ export async function createArchiveLink(
   }
 
   try {
-    const result = await insertLink(profile.share?.id,
+    const result = await insertLink(profile.share,
       `INSERT INTO download_links (
         id, owner_sub, oss_profile_id, profile_snapshot, object_key,
         source_object_keys, archive_object_key, valid_until, max_downloads,
-        download_filename, profile_share_id
+        download_filename, profile_share_id, profile_invite_claim_id
       )
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
       RETURNING *`,
       [
         linkId,
@@ -99,7 +103,8 @@ export async function createArchiveLink(
         validUntil(payload.validForSeconds),
         payload.maxDownloads ?? null,
         downloadFilename,
-        profile.share?.id ?? null,
+        profile.share?.remote ? null : profile.share?.id ?? null,
+        profile.share?.remote ? profile.share.id : null,
       ]
     );
     const link = mapLink(result.rows[0]);

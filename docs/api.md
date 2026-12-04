@@ -40,6 +40,17 @@ With a web OIDC session, `GET /api/oss-profiles/:id/shares` lists eligible accou
 Send `POST /api/oss-profiles/:id/shares/:shareId/revoke` to revoke that share.
 Both mutations require `Content-Type: application/json`.
 
+### Invitation links
+
+Open **OSS Profiles → Invitation links** from the profile's actions menu. Choose how long the link is valid and how many grants it can issue, then copy the generated link before closing the dialog.
+
+- On the sharing instance, open the link, sign in and choose **Accept here**. This uses the same access as **Share profile**.
+- On a paired instance, paste the link in **OSS Profiles → Accept invitation**. The owner opens **Invitation links → Cross-instance requests** on the sharing instance and approves the account shown with its instance origin. Use **Refresh status** on the receiving instance to see the shared profile.
+
+Each successful grant consumes one acceptance. Previewing the link and waiting for approval leave all acceptances available. Repeating an acceptance for the same invitation and account gives the same result. Expiration and **Revoke link** stop new acceptances and approvals. Revoke local access in **Share profile** or remote access in **Cross-instance requests** to end an existing grant and invalidate its download links.
+
+The sharing instance keeps the OSS credentials and serves browsing, single-file links, ZIP generation and download history. See the operations guide to configure [cross-instance sharing](operations.md#pair-instances-for-profile-sharing).
+
 ## v1 API
 
 Send `Authorization: Bearer <token>` on the app domain for these endpoints:

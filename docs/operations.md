@@ -61,6 +61,18 @@ Send `"action":"resume"` to clear the local suspension. The user must
 complete a fresh authorized sign-in. Revoke any public links separately
 when the access change also covers existing downloads.
 
+## Pair instances for profile sharing
+
+Set `PUBLIC_APP_URL` to each instance's HTTPS dashboard origin. Generate a key for each pair with `openssl rand -hex 32`. On each instance, set `PROFILE_SHARE_PEERS` to a JSON object that maps the other instance's origin to the same key. Origins include any explicit port and omit the trailing slash. For example, on `https://signer-a.example` use:
+
+```dotenv
+PROFILE_SHARE_PEERS='{"https://signer-b.example":"<64-hex-key>"}'
+```
+
+On `https://signer-b.example`, use `https://signer-a.example` as the key in the JSON object and the same generated secret as its value. Keep this setting in server configuration. Apply the change with `docker compose up -d app` on both instances. Each instance can use its own Pocket ID and PostgreSQL database. The receiving instance connects to the sharing instance's HTTPS app endpoint using its trusted TLS certificate. The sharing owner approves each cross-instance request in the dashboard.
+
+To rotate the peer key, configure a fresh key on both sides and recreate the app containers. To end an approved grant and its short links, use **Invitation links → Cross-instance requests → Revoke access** on the sharing instance. Removing a peer from `PROFILE_SHARE_PEERS` also stops requests between those instances. Existing public short links follow their grant's revocation state.
+
 ## OSS RAM Permissions
 
 Grant the saved OSS access key only the bucket/object permissions needed by the
@@ -97,3 +109,4 @@ diagnostic details and `/api/archives` logs the failing stage.
 Record the running container's image digest and back up PostgreSQL before upgrading. Set `IMAGE_TAG` to the previous stable version and run `docker compose pull app && docker compose up -d app`. Verify `/api/healthz` and redeem a test link. For an exact digest, override the app image in a Compose override file with `ghcr.io/honahec/s3-signer@sha256:…`. Keep the same database and encryption key; review migration compatibility before reverting an image.
 
 Clean up revoked shared links before rolling back to an image that predates profile sharing. Those images serve links based on the link and profile records alone.
+Likewise, clean up revoked cross-instance links before rolling back to an image that predates Profile invitation links.

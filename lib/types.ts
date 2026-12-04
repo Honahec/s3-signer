@@ -33,7 +33,12 @@ export interface SharedOssProfile extends Omit<PublicOssProfile, "accessKeyId"> 
   sharedBy: string;
 }
 
-export type DashboardOssProfile = PublicOssProfile | SharedOssProfile;
+export interface RemoteOssProfile extends Pick<PublicOssProfile, "id" | "name" | "bucket" | "endpoint" | "isDefault"> {
+  sharedBy: string;
+  sourceOrigin: string;
+}
+
+export type DashboardOssProfile = PublicOssProfile | SharedOssProfile | RemoteOssProfile;
 
 export interface ProfileShareAccount {
   id: string;

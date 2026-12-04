@@ -5,6 +5,7 @@ import { HttpError, jsonError } from "@/lib/api";
 import { requireUser } from "@/lib/auth";
 import { encryptSecret } from "@/lib/crypto";
 import { mapProfile, withTransaction } from "@/lib/db";
+import { listImportedProfiles } from "@/lib/imported-profiles";
 import { listDashboardProfiles } from "@/lib/profile-shares";
 import { publicProfile } from "@/lib/serializers";
 import { createProfileSchema } from "@/lib/validators";
@@ -15,7 +16,10 @@ export const { HEAD, OPTIONS } = rejectImplicitMethods("GET, POST");
 export async function GET() {
   try {
     const user = await requireUser();
-    return NextResponse.json(await listDashboardProfiles(user.id), {
+    const [local, imported] = await Promise.all([listDashboardProfiles(user.id), listImportedProfiles(user.id)]);
+    return NextResponse.json({
+      profiles: local.profiles, sharedProfiles: [...local.sharedProfiles, ...imported.profiles], imports: imported.imports,
+    }, {
       headers: { "Cache-Control": "no-store" },
     });
   } catch (error) {

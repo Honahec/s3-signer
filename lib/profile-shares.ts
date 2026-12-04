@@ -3,14 +3,14 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import { HttpError } from "@/lib/api";
-import { mapProfile, query } from "@/lib/db";
+import { mapProfile, query, withClient } from "@/lib/db";
 import { getAppConfig } from "@/lib/env";
 import { requireActiveProfile } from "@/lib/link-profiles";
 import { publicProfile, publicSharedProfile } from "@/lib/serializers";
 import type { OssProfile, ProfileShareAccount, PublicOssProfile, SharedOssProfile } from "@/lib/types";
 
 export type UsableProfile = OssProfile & {
-  share?: { id: string; recipientSub: string };
+  share?: { id: string; recipientSub: string; remote?: true };
 };
 
 type ProfileShareRow = { share_id: string | null; shared_by: string | null };
@@ -92,8 +92,14 @@ export async function listProfileShareAccounts(ownerSub: string, profileId: stri
 }
 
 export async function shareProfile(ownerSub: string, profileId: string, recipientSub: string) {
+  const share = await withClient((client) => grantLocalProfile(client, ownerSub, profileId, recipientSub));
+  return share.id;
+}
+
+export async function grantLocalProfile(client: PoolClient, ownerSub: string, profileId: string, recipientSub: string) {
   if (ownerSub === recipientSub) throw new HttpError(400, "Choose another S3 Signer user");
-  const { rows: [share] } = await query<{ id: string }>(
+  const newId = randomUUID();
+  const { rows: [share] } = await client.query<{ id: string }>(
     `INSERT INTO oss_profile_shares (id, profile_id, issuer, client_id, recipient_sub)
      SELECT $6, p.id, r.issuer, r.client_id, r.owner_sub
      FROM oss_profiles p
@@ -104,10 +110,10 @@ export async function shareProfile(ownerSub: string, profileId: string, recipien
      ON CONFLICT (profile_id, issuer, client_id, recipient_sub) WHERE revoked_at IS NULL
      DO UPDATE SET recipient_sub = EXCLUDED.recipient_sub
      RETURNING id`,
-    [...accountScope(ownerSub), profileId, recipientSub, randomUUID()],
+    [...accountScope(ownerSub), profileId, recipientSub, newId],
   );
   if (!share) throw new HttpError(404, "OSS profile or recipient is unavailable");
-  return share.id;
+  return { id: share.id, created: share.id === newId };
 }
 
 export async function revokeProfileShare(ownerSub: string, profileId: string, shareId: string) {

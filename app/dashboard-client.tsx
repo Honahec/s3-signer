@@ -14,13 +14,15 @@ import { GenerateLinkPanel, type ArchiveCreatePayload } from "@/app/generate-lin
 import { ObjectBrowserDialog } from "@/app/object-browser-dialog";
 import { ApiKeysPanel } from "@/app/api-keys-panel";
 import { api, messageOf } from "@/app/dashboard-utils";
-import type { DashboardOssProfile, LinkResponse, ObjectInfo, PublicOssProfile, SharedOssProfile } from "@/lib/types";
+import type { DashboardOssProfile, LinkResponse, ObjectInfo, PublicOssProfile } from "@/lib/types";
+import type { IncomingProfileInvitation } from "@/lib/invitation-types";
 import { BusyIcon } from "@/app/generate-link-shared";
 import { ProfilesPanel } from "@/app/profiles-panel";
 import { ProfileDialog } from "@/app/profile-dialog";
 import { HistoryPanel } from "@/app/history-panel";
 
 interface DashboardClientProps {
+  initialTab: "create" | "profiles";
   user: {
     id: string;
     name: string;
@@ -28,11 +30,13 @@ interface DashboardClientProps {
   };
 }
 
-export function DashboardClient({ user }: DashboardClientProps) {
+export function DashboardClient({ user, initialTab }: DashboardClientProps) {
   const { resolvedTheme, setTheme } = useTheme();
   const [profiles, setProfiles] = useState<DashboardOssProfile[]>([]);
   const ownedProfiles = profiles.filter((profile): profile is PublicOssProfile => !("sharedBy" in profile));
   const [links, setLinks] = useState<LinkResponse[]>([]);
+  const [imports, setImports] = useState<IncomingProfileInvitation[]>([]);
+  const [unavailableSources, setUnavailableSources] = useState<string[]>([]);
   const queryClient = useQueryClient();
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
@@ -86,9 +90,10 @@ export function DashboardClient({ user }: DashboardClientProps) {
   );
 
   const refreshProfiles = useCallback(async () => {
-    const data = await api<{ profiles: PublicOssProfile[]; sharedProfiles: SharedOssProfile[] }>("/api/oss-profiles");
+    const data = await api<{ profiles: PublicOssProfile[]; sharedProfiles: DashboardOssProfile[]; imports: IncomingProfileInvitation[] }>("/api/oss-profiles");
     const profiles = [...data.profiles, ...data.sharedProfiles];
     setProfiles(profiles);
+    setImports(data.imports);
     setSelectedProfileId((current) => {
       if (current && profiles.some((profile) => profile.id === current)) {
         return current;
@@ -102,8 +107,9 @@ export function DashboardClient({ user }: DashboardClientProps) {
   }, []);
 
   const refreshLinks = useCallback(async () => {
-    const data = await api<{ links: LinkResponse[] }>("/api/links");
+    const data = await api<{ links: LinkResponse[]; unavailableSources: string[] }>("/api/links");
     setLinks(data.links);
+    setUnavailableSources(data.unavailableSources);
   }, []);
 
   const refreshApiKeys = useCallback(() =>
@@ -172,7 +178,7 @@ export function DashboardClient({ user }: DashboardClientProps) {
         validForSeconds:
           validForSeconds === "Permanent" ? null : Number(validForSeconds),
         maxDownloads: maxDownloads ? Number(maxDownloads) : null,
-        downloadFilename,
+        downloadFilename: downloadFilename ?? undefined,
         archiveLayout,
       };
       const data = await api<{ link: LinkResponse; url: string }>(
@@ -281,11 +287,12 @@ export function DashboardClient({ user }: DashboardClientProps) {
 
   async function cleanupLinks() {
     await runBusy("cleanup-links", async () => {
-      const data = await api<{ deletedCount: number }>("/api/links/cleanup", {
+      const data = await api<{ deletedCount: number; sharingInstanceUnavailable: boolean }>("/api/links/cleanup", {
         method: "POST",
       });
       await refreshLinks();
       toast.success(`${data.deletedCount} inactive links archived.`);
+      if (data.sharingInstanceUnavailable) toast.error("Some sharing instances could not clean up their links.");
     });
   }
 
@@ -384,7 +391,7 @@ export function DashboardClient({ user }: DashboardClientProps) {
       </header>
 
       <div className="mx-auto flex w-full max-w-7xl flex-col gap-4 px-4 py-4 sm:px-6 lg:px-8">
-        <Tabs defaultValue="create">
+        <Tabs defaultValue={initialTab}>
           <TabsList className="max-[359px]:[&>button]:text-xs">
             <TabsTrigger value="create">Generate</TabsTrigger>
             <TabsTrigger value="profiles">OSS Profiles</TabsTrigger>
@@ -423,6 +430,8 @@ export function DashboardClient({ user }: DashboardClientProps) {
           <TabsContent value="profiles">
             <ProfilesPanel
               profiles={profiles}
+              imports={imports}
+              refreshProfiles={refreshProfiles}
               openNewProfile={openNewProfile}
               openEditProfile={openEditProfile}
               testProfile={testProfile}
@@ -439,6 +448,7 @@ export function DashboardClient({ user }: DashboardClientProps) {
           <TabsContent value="history">
             <HistoryPanel
               links={links}
+              unavailableSources={unavailableSources}
               cleanupLinks={cleanupLinks}
               copyLink={copyLink}
               deleteLink={deleteLink}

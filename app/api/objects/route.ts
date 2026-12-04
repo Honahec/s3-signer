@@ -2,6 +2,7 @@ import { rejectImplicitMethods } from "@/lib/http-methods";
 import { NextResponse } from "next/server";
 import { jsonError } from "@/lib/api";
 import { requireUser } from "@/lib/auth";
+import { isImportedProfile, listImportedObjects } from "@/lib/imported-profiles";
 import { requireUsableProfile } from "@/lib/profile-shares";
 import { listObjects } from "@/lib/s3";
 import { listObjectsSchema } from "@/lib/validators";
@@ -19,6 +20,7 @@ export async function GET(request: Request) {
       continuationToken: url.searchParams.get("continuationToken") ?? undefined,
     });
 
+    if (isImportedProfile(params.profileId)) return NextResponse.json(await listImportedObjects(user.id, params));
     const profile = await requireUsableProfile(user.id, params.profileId);
     return NextResponse.json(await listObjects(profile, params));
   } catch (error) {
