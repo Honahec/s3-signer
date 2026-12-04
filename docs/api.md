@@ -25,6 +25,23 @@ with `POST /api/oss-profiles/:id/disable`, and deletes a link with
 `POST /api/links/:id/delete`. Send `Content-Type: application/json` for
 these session-authenticated actions and for key revocation, including empty requests.
 
+## Profile sharing
+
+In **OSS Profiles**, open the actions for a profile you own and choose **Share profile**.
+Select a user who has signed in to this S3 Signer instance. Existing sessions appear in the picker after the user visits the app.
+Recipients can use the profile to browse the bucket and generate single-file or ZIP download links in the dashboard.
+Profile management and API keys remain under the profile owner's control.
+
+Open the same dialog to revoke a user's access. Short links they created through that share stop issuing storage URLs, and re-sharing leaves those old short links revoked.
+Storage URLs already issued remain usable until their configured signing expiration.
+
+With a web OIDC session, `GET /api/oss-profiles/:id/shares` lists eligible accounts and existing shares for an owned profile.
+`POST /api/oss-profiles/:id/shares` takes `recipientId` and returns `shareId`.
+Send `POST /api/oss-profiles/:id/shares/:shareId/revoke` to revoke that share.
+Both mutations require `Content-Type: application/json`.
+
+## v1 API
+
 Send `Authorization: Bearer <token>` on the app domain for these endpoints:
 
 | Endpoint | Behavior |
@@ -44,6 +61,7 @@ is omitted. Otherwise pass an active profile's UUID or exact name. Ambiguous
 names return `409`; use a UUID instead. Missing or disabled profiles return
 `404`. Link status and deletion are limited to the key owner's links and, for
 bound keys, to the bound profile; links outside that scope return `404`.
+Manage shared profiles and the links created through them using a web session.
 
 ```bash
 curl -fsS https://gurl.honahec.cc/api/v1/links \

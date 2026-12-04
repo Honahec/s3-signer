@@ -12,6 +12,16 @@
 
 控制台使用 `POST /api/oss-profiles/:id` 更新配置，使用 `POST /api/oss-profiles/:id/disable` 停用配置，使用 `POST /api/links/:id/delete` 删除链接。这些使用会话认证的操作和密钥撤销都要求设置 `Content-Type: application/json`，请求体为空时也需要设置。
 
+## 分享 OSS 配置
+
+在 **OSS Profiles** 中打开自己拥有的配置的操作菜单，选择 **Share profile**，然后选择曾登录当前 S3 Signer 实例的用户。已有会话的用户再次访问应用后会出现在列表中。接收方可以在控制台浏览对象，生成单文件或 ZIP 下载短链。配置管理和 API Key 由配置所有者控制。
+
+在同一个对话框中可以撤销某位用户的访问权限。对方通过此次分享创建的短链随即停止签发存储 URL，重新分享也不会恢复这些旧短链。已经签发的存储 URL 在其预签名有效期内仍可使用。
+
+使用网页端的 OIDC 会话，通过 `GET /api/oss-profiles/:id/shares` 查询自己配置的可选接收方和现有分享。`POST /api/oss-profiles/:id/shares` 接收 `recipientId`，返回 `shareId`。通过 `POST /api/oss-profiles/:id/shares/:shareId/revoke` 撤销该次分享。两个写操作都需要 `Content-Type: application/json`。
+
+## v1 API
+
 在应用域名上调用以下接口时，请发送 `Authorization: Bearer <token>`。
 
 | 接口 | 用途 |
@@ -24,6 +34,7 @@
 两个创建接口都返回 `201 { url, link }`。`validForSeconds` 默认值为 `86400`，传 `null` 表示永久有效。`maxDownloads` 和 `downloadFilename` 均为可选字段。
 
 密钥已绑定配置时，省略 `profile` 即使用该配置，指定其他 UUID 或名称会返回 `403`。对于过去签发的未绑定密钥，省略 `profile` 时会使用所有者当前启用的默认配置，也可以传入已启用配置的 UUID 或完整名称。如果有多个同名配置，接口返回 `409`，此时应使用 UUID。配置不存在或已停用时返回 `404`。查询与删除仅限密钥所有者的链接，绑定密钥还受配置范围限制。访问范围以外的链接会返回 `404`。
+管理共享配置及通过分享创建的链接需要使用网页会话。
 
 ```bash
 curl -fsS https://gurl.honahec.cc/api/v1/links \

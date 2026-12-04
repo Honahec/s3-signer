@@ -127,6 +127,29 @@ async function migrateSchema(db: PoolClient) {
       PRIMARY KEY (issuer, client_id, owner_sub)
     )
   `);
+  await db.query("ALTER TABLE oidc_user_access ADD COLUMN IF NOT EXISTS display_name text");
+  await db.query(`
+    CREATE TABLE IF NOT EXISTS oss_profile_shares (
+      id uuid PRIMARY KEY,
+      profile_id uuid NOT NULL REFERENCES oss_profiles(id),
+      issuer text NOT NULL,
+      client_id text NOT NULL,
+      recipient_sub text NOT NULL,
+      revoked_at timestamptz,
+      FOREIGN KEY (issuer, client_id, recipient_sub)
+        REFERENCES oidc_user_access(issuer, client_id, owner_sub)
+    )
+  `);
+  await db.query(`
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_oss_profile_shares_active
+    ON oss_profile_shares (profile_id, issuer, client_id, recipient_sub)
+    WHERE revoked_at IS NULL
+  `);
+  await db.query(`
+    CREATE INDEX IF NOT EXISTS idx_oss_profile_shares_recipient
+    ON oss_profile_shares (issuer, client_id, recipient_sub)
+    WHERE revoked_at IS NULL
+  `);
   await db.query(`
     CREATE TABLE IF NOT EXISTS oidc_logout_receipts (
       issuer text NOT NULL,
@@ -177,6 +200,9 @@ async function migrateSchema(db: PoolClient) {
   );
   await db.query(
     "ALTER TABLE download_links ADD COLUMN IF NOT EXISTS archive_deleted_at timestamptz"
+  );
+  await db.query(
+    "ALTER TABLE download_links ADD COLUMN IF NOT EXISTS profile_share_id uuid REFERENCES oss_profile_shares(id)"
   );
   await db.query(
     "CREATE INDEX IF NOT EXISTS idx_download_links_profile ON download_links(oss_profile_id)"

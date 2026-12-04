@@ -29,6 +29,19 @@ export interface PublicOssProfile {
   updatedAt: string;
 }
 
+export interface SharedOssProfile extends Omit<PublicOssProfile, "accessKeyId"> {
+  sharedBy: string;
+}
+
+export type DashboardOssProfile = PublicOssProfile | SharedOssProfile;
+
+export interface ProfileShareAccount {
+  id: string;
+  name: string;
+  shareId: string | null;
+  canShare: boolean;
+}
+
 export interface PublicApiKey {
   id: string;
   name: string;
@@ -82,6 +95,7 @@ export interface LinkResponse {
   deletedAt: string | null;
   isExpired: boolean;
   isDisabled: boolean;
+  isShareRevoked?: boolean;
   downloadUrl: string;
 }
 

@@ -4,16 +4,24 @@ import type {
   LinkResponse,
   OssProfile,
   PublicOssProfile,
+  SharedOssProfile,
 } from "@/lib/types";
 
 export function publicProfile(profile: OssProfile): PublicOssProfile {
+  return { ...profileMetadata(profile), accessKeyId: profile.accessKeyId };
+}
+
+export function publicSharedProfile(profile: OssProfile, sharedBy: string): SharedOssProfile {
+  return { ...profileMetadata(profile), isDefault: false, sharedBy };
+}
+
+function profileMetadata(profile: OssProfile) {
   return {
     id: profile.id,
     name: profile.name,
     endpoint: profile.endpoint,
     region: profile.region,
     bucket: profile.bucket,
-    accessKeyId: profile.accessKeyId,
     forcePathStyle: profile.forcePathStyle,
     isDefault: profile.isDefault,
     disabledAt: profile.disabledAt,
@@ -24,7 +32,8 @@ export function publicProfile(profile: OssProfile): PublicOssProfile {
 
 export function publicLink(
   link: DownloadLink,
-  profileDisabledAt?: string | null
+  profileDisabledAt?: string | null,
+  shareRevokedAt?: string | null,
 ): LinkResponse {
   const isExpired =
     (link.validUntil !== null &&
@@ -47,6 +56,7 @@ export function publicLink(
     deletedAt: link.deletedAt,
     isExpired,
     isDisabled: !!profileDisabledAt,
+    ...(shareRevokedAt ? { isShareRevoked: true } : {}),
     downloadUrl: buildDownloadUrl(link.id),
   };
 }

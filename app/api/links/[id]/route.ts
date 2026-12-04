@@ -11,9 +11,9 @@ type RouteContext = { params: Promise<{ id: string }> };
 
 export async function GET(_request: Request, context: RouteContext) {
   try {
-    const scope = { ownerSub: (await requireUser()).id, profileId: null };
+    const user = await requireUser();
     const id = (await context.params).id;
-    const link = await getLink(scope, id);
+    const link = await getLink(user.id, id);
     return NextResponse.json({ link });
   } catch (error) {
     return jsonError(error);

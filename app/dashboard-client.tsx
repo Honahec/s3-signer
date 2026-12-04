@@ -14,7 +14,7 @@ import { GenerateLinkPanel, type ArchiveCreatePayload } from "@/app/generate-lin
 import { ObjectBrowserDialog } from "@/app/object-browser-dialog";
 import { ApiKeysPanel } from "@/app/api-keys-panel";
 import { api, messageOf } from "@/app/dashboard-utils";
-import type { LinkResponse, ObjectInfo, PublicOssProfile } from "@/lib/types";
+import type { DashboardOssProfile, LinkResponse, ObjectInfo, PublicOssProfile, SharedOssProfile } from "@/lib/types";
 import { BusyIcon } from "@/app/generate-link-shared";
 import { ProfilesPanel } from "@/app/profiles-panel";
 import { ProfileDialog } from "@/app/profile-dialog";
@@ -30,7 +30,8 @@ interface DashboardClientProps {
 
 export function DashboardClient({ user }: DashboardClientProps) {
   const { resolvedTheme, setTheme } = useTheme();
-  const [profiles, setProfiles] = useState<PublicOssProfile[]>([]);
+  const [profiles, setProfiles] = useState<DashboardOssProfile[]>([]);
+  const ownedProfiles = profiles.filter((profile): profile is PublicOssProfile => !("sharedBy" in profile));
   const [links, setLinks] = useState<LinkResponse[]>([]);
   const queryClient = useQueryClient();
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -45,11 +46,15 @@ export function DashboardClient({ user }: DashboardClientProps) {
   const [editingProfile, setEditingProfile] = useState<PublicOssProfile | null>(
     null,
   );
-  const [objects, setObjects] = useState<ObjectInfo[]>([]);
+  const [objectResults, setObjectResults] = useState<{
+    profileId: string;
+    objects: ObjectInfo[];
+    nextContinuationToken?: string;
+  } | null>(null);
   const [objectSearch, setObjectSearch] = useState("");
-  const [nextContinuationToken, setNextContinuationToken] = useState<
-    string | undefined
-  >();
+  const selectedProfileResults = objectResults?.profileId === selectedProfileId ? objectResults : null;
+  const objects = selectedProfileResults?.objects ?? [];
+  const nextContinuationToken = selectedProfileResults?.nextContinuationToken;
   const [busyActions, setBusyActions] = useState<Set<string>>(() => new Set());
 
   const selectedProfile = useMemo(
@@ -81,17 +86,16 @@ export function DashboardClient({ user }: DashboardClientProps) {
   );
 
   const refreshProfiles = useCallback(async () => {
-    const data = await api<{ profiles: PublicOssProfile[] }>(
-      "/api/oss-profiles",
-    );
-    setProfiles(data.profiles);
+    const data = await api<{ profiles: PublicOssProfile[]; sharedProfiles: SharedOssProfile[] }>("/api/oss-profiles");
+    const profiles = [...data.profiles, ...data.sharedProfiles];
+    setProfiles(profiles);
     setSelectedProfileId((current) => {
-      if (current && data.profiles.some((profile) => profile.id === current)) {
+      if (current && profiles.some((profile) => profile.id === current)) {
         return current;
       }
       return (
-        data.profiles.find((profile) => profile.isDefault)?.id ??
-        data.profiles[0]?.id ??
+        profiles.find((profile) => profile.isDefault)?.id ??
+        profiles[0]?.id ??
         ""
       );
     });
@@ -207,8 +211,11 @@ export function DashboardClient({ user }: DashboardClientProps) {
         isTruncated: boolean;
         nextContinuationToken?: string;
       }>(`/api/objects?${params.toString()}`);
-      setObjects(data.objects.filter((obj) => !obj.key.endsWith("/")));
-      setNextContinuationToken(data.nextContinuationToken);
+      setObjectResults({
+        profileId: selectedProfileId,
+        objects: data.objects.filter((obj) => !obj.key.endsWith("/")),
+        nextContinuationToken: data.nextContinuationToken,
+      });
     });
   }
 
@@ -294,9 +301,8 @@ export function DashboardClient({ user }: DashboardClientProps) {
 
   function openObjectBrowser() {
     const initialQuery = objectKey;
-    setObjects([]);
+    setObjectResults(null);
     setObjectSearch(initialQuery);
-    setNextContinuationToken(undefined);
     setObjectDialogOpen(true);
     void loadObjects(false, initialQuery);
   }
@@ -427,7 +433,7 @@ export function DashboardClient({ user }: DashboardClientProps) {
           </TabsContent>
 
           <TabsContent value="api-keys">
-            <ApiKeysPanel profiles={profiles} ownerId={user.id} />
+            <ApiKeysPanel profiles={ownedProfiles} ownerId={user.id} />
           </TabsContent>
 
           <TabsContent value="history">

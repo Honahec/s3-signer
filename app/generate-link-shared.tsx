@@ -18,7 +18,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import type { PublicOssProfile } from "@/lib/types";
+import type { DashboardOssProfile } from "@/lib/types";
 import type { LinkOptionProps } from "@/app/generate-link-types";
 
 export function ProfileField({
@@ -26,26 +26,31 @@ export function ProfileField({
   selectedProfileId,
   onProfileChange,
 }: {
-  readonly profiles: readonly PublicOssProfile[];
+  readonly profiles: readonly DashboardOssProfile[];
   readonly selectedProfileId: string;
   readonly onProfileChange: (profileId: string) => void;
 }) {
   const id = useId();
+  const items = profiles.map((profile) => ({
+    value: profile.id,
+    label: `${profile.name} · ${profile.bucket}${"sharedBy" in profile ? " · Shared" : ""}`,
+  }));
   return (
     <Field>
       <FieldLabel htmlFor={id}>OSS profile</FieldLabel>
       <Select
-        value={selectedProfileId}
+        items={items}
+        value={selectedProfileId || null}
         onValueChange={(value) => onProfileChange(value ?? "")}
       >
-        <SelectTrigger id={id} className="w-full">
-          <SelectValue placeholder="Select profile" />
+        <SelectTrigger id={id} className="w-full min-w-0">
+          <SelectValue className="min-w-0" placeholder="Select profile" />
         </SelectTrigger>
         <SelectContent>
           <SelectGroup>
-            {profiles.map((profile) => (
-              <SelectItem key={profile.id} value={profile.id}>
-                {profile.name} · {profile.bucket}
+            {items.map(({ value, label }) => (
+              <SelectItem key={value} value={value} label={label}>
+                <span className="whitespace-normal wrap-anywhere">{label}</span>
               </SelectItem>
             ))}
           </SelectGroup>

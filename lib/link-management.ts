@@ -4,20 +4,85 @@ import type { PoolClient } from "pg";
 import { HttpError } from "@/lib/api";
 import type { ApiKeyScope } from "@/lib/api-keys";
 import { mapLink, query, withTransaction } from "@/lib/db";
-import { deleteObject } from "@/lib/s3";
+import { deleteObject, signDownloadUrl } from "@/lib/s3";
 import { publicLink } from "@/lib/serializers";
 import type { ProfileSnapshot } from "@/lib/types";
 
-export async function getLink(scope: ApiKeyScope, id: string) {
+type LinkScope = string | ApiKeyScope;
+
+function linkFilter(scope: LinkScope, id: string) {
+  const ownedLink = "l.id = $1 AND l.owner_sub = $2 AND l.deleted_at IS NULL";
+  if (typeof scope === "string") {
+    return { where: ownedLink, values: [id, scope] };
+  }
+  return {
+    where: `${ownedLink} AND l.profile_share_id IS NULL AND ($3::uuid IS NULL OR l.oss_profile_id = $3)`,
+    values: [id, scope.ownerSub, scope.profileId],
+  };
+}
+
+const linkProfiles = `FROM download_links l
+  JOIN oss_profiles p ON p.id = l.oss_profile_id
+  LEFT JOIN oss_profile_shares s ON s.id = l.profile_share_id`;
+
+const linkDetails = `SELECT l.*, p.disabled_at AS profile_disabled_at, s.revoked_at AS share_revoked_at
+  ${linkProfiles}`;
+
+export async function listLinks(ownerSub: string) {
+  const { rows } = await query(
+    `${linkDetails} WHERE l.owner_sub = $1 AND l.deleted_at IS NULL ORDER BY l.created_at DESC LIMIT 100`,
+    [ownerSub],
+  );
+  return rows.map((row) => publicLink(mapLink(row), row.profile_disabled_at, row.share_revoked_at));
+}
+
+export async function getLink(scope: LinkScope, id: string) {
+  const { where, values } = linkFilter(scope, id);
   const { rows: [row] } = await query(
-    `SELECT l.*, p.disabled_at AS profile_disabled_at
-     FROM download_links l JOIN oss_profiles p ON p.id = l.oss_profile_id
-     WHERE l.id = $1 AND l.owner_sub = $2 AND l.deleted_at IS NULL
-       AND ($3::uuid IS NULL OR l.oss_profile_id = $3)`,
-    [id, scope.ownerSub, scope.profileId]
+    `${linkDetails} WHERE ${where}`,
+    values,
   );
   if (!row) throw new HttpError(404, "Download link not found");
-  return publicLink(mapLink(row), row.profile_disabled_at);
+  return publicLink(mapLink(row), row.profile_disabled_at, row.share_revoked_at);
+}
+
+export async function redeemLink(id: string) {
+  return withTransaction(async (client) => {
+    const { rows: [row] } = await client.query(
+      `SELECT l.object_key, l.valid_until, l.max_downloads, l.downloads_served,
+         l.download_filename, l.profile_snapshot, p.access_key_id, p.encrypted_secret_access_key,
+         p.encrypted_session_token, p.disabled_at, s.revoked_at AS share_revoked_at
+       ${linkProfiles}
+       WHERE l.id = $1 AND l.deleted_at IS NULL FOR UPDATE OF l`,
+      [id],
+    );
+
+    if (!row) throw new HttpError(404, "Download link not found");
+    if (row.disabled_at) throw new HttpError(410, "OSS profile is disabled");
+    if (row.share_revoked_at) throw new HttpError(410, "OSS profile share was revoked");
+    if (row.valid_until !== null && new Date(row.valid_until).getTime() <= Date.now()) {
+      throw new HttpError(410, "Download link has expired");
+    }
+    if (row.max_downloads !== null && row.downloads_served >= row.max_downloads) {
+      throw new HttpError(429, "Download limit exceeded");
+    }
+
+    const url = await signDownloadUrl(
+      {
+        accessKeyId: row.access_key_id,
+        encryptedSecretAccessKey: row.encrypted_secret_access_key,
+        encryptedSessionToken: row.encrypted_session_token,
+      },
+      row.profile_snapshot as ProfileSnapshot,
+      row.object_key,
+      row.download_filename,
+    );
+    await client.query(
+      "UPDATE download_links SET downloads_served = downloads_served + 1 WHERE id = $1",
+      [id],
+    );
+    return url;
+  });
 }
 
 interface CleanupRow {
@@ -32,8 +97,7 @@ interface CleanupRow {
 
 const cleanupRows = `SELECT l.id, l.archive_object_key, l.archive_deleted_at, l.profile_snapshot,
   p.access_key_id, p.encrypted_secret_access_key, p.encrypted_session_token
-  FROM download_links l JOIN oss_profiles p ON p.id = l.oss_profile_id AND p.owner_sub = l.owner_sub
-  WHERE l.owner_sub = $1 AND l.deleted_at IS NULL`;
+  ${linkProfiles}`;
 
 async function removeLockedLink(client: PoolClient, row: CleanupRow) {
   if (row.archive_object_key && !row.archive_deleted_at) {
@@ -53,11 +117,12 @@ async function removeLockedLink(client: PoolClient, row: CleanupRow) {
   );
 }
 
-export async function deleteLink(scope: ApiKeyScope, id: string) {
+export async function deleteLink(scope: LinkScope, id: string) {
+  const { where, values } = linkFilter(scope, id);
   await withTransaction(async (client) => {
     const { rows: [row] } = await client.query<CleanupRow>(
-      `${cleanupRows} AND l.id = $2 AND ($3::uuid IS NULL OR l.oss_profile_id = $3) FOR UPDATE OF l`,
-      [scope.ownerSub, id, scope.profileId]
+      `${cleanupRows} WHERE ${where} FOR UPDATE OF l`,
+      values,
     );
     if (!row) throw new HttpError(404, "Download link not found");
     await removeLockedLink(client, row);
@@ -67,7 +132,8 @@ export async function deleteLink(scope: ApiKeyScope, id: string) {
 export async function cleanupLinks(ownerSub: string) {
   return withTransaction(async (client) => {
     const { rows } = await client.query<CleanupRow>(
-      `${cleanupRows} AND (l.valid_until <= now() OR l.downloads_served >= l.max_downloads)
+      `${cleanupRows} WHERE l.owner_sub = $1 AND l.deleted_at IS NULL
+       AND (l.valid_until <= now() OR l.downloads_served >= l.max_downloads OR s.revoked_at IS NOT NULL)
        ORDER BY l.id FOR UPDATE OF l`,
       [ownerSub]
     );

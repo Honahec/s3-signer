@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { KeyRoundIcon, Loader2Icon, MoreHorizontalIcon, PlusIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -5,8 +6,9 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle }
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import type { PublicOssProfile } from "@/lib/types";
+import type { DashboardOssProfile, PublicOssProfile } from "@/lib/types";
 import { BusyIcon } from "@/app/generate-link-shared";
+import { ProfileShareDialog } from "@/app/profile-share-dialog";
 
 export function ProfilesPanel({
   profiles,
@@ -17,7 +19,7 @@ export function ProfilesPanel({
   deleteProfile,
   isBusy,
 }: {
-  profiles: readonly PublicOssProfile[];
+  profiles: readonly DashboardOssProfile[];
   openNewProfile: () => void;
   openEditProfile: (profile: PublicOssProfile) => void;
   testProfile: (profile: PublicOssProfile) => void;
@@ -25,12 +27,15 @@ export function ProfilesPanel({
   deleteProfile: (profile: PublicOssProfile) => void;
   isBusy: (key: string) => boolean;
 }) {
+  const [sharingProfile, setSharingProfile] = useState<PublicOssProfile | null>(null);
+  const [shareOpen, setShareOpen] = useState(false);
+
   return (
     <Card>
       <CardHeader>
         <CardTitle>OSS Profiles</CardTitle>
         <CardDescription>
-          {profiles.length} active profiles
+          {profiles.length} active {profiles.length === 1 ? "profile" : "profiles"}
         </CardDescription>
         <CardAction>
           <Button type="button" id="add-profile" onClick={openNewProfile}>
@@ -45,8 +50,8 @@ export function ProfilesPanel({
             <TableHeader>
               <TableRow>
                 <TableHead>Name</TableHead>
-                <TableHead>Bucket</TableHead>
-                <TableHead>Endpoint</TableHead>
+                <TableHead className="hidden sm:table-cell">Bucket</TableHead>
+                <TableHead className="hidden md:table-cell">Endpoint</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
               </TableRow>
@@ -54,29 +59,41 @@ export function ProfilesPanel({
             <TableBody>
               {profiles.map((profile) => (
                 <TableRow key={profile.id}>
-                  <TableCell className="font-medium">
-                    {profile.name}
+                  <TableCell className="whitespace-normal wrap-anywhere">
+                    <div className="font-medium">{profile.name}</div>
+                    {"sharedBy" in profile && (
+                      <div className="text-xs text-muted-foreground">From {profile.sharedBy}</div>
+                    )}
+                    <div className="text-xs text-muted-foreground sm:hidden">{profile.bucket}</div>
                   </TableCell>
-                  <TableCell>{profile.bucket}</TableCell>
-                  <TableCell className="max-w-80 truncate">
+                  <TableCell className="hidden max-w-56 truncate sm:table-cell">{profile.bucket}</TableCell>
+                  <TableCell className="hidden max-w-80 truncate md:table-cell">
                     {profile.endpoint}
                   </TableCell>
                   <TableCell>
-                    {profile.isDefault ? (
+                    {"sharedBy" in profile ? (
+                      <Badge variant="outline">Shared</Badge>
+                    ) : profile.isDefault ? (
                       <Badge>Default</Badge>
                     ) : (
                       <Badge variant="secondary">Active</Badge>
                     )}
                   </TableCell>
                   <TableCell className="text-right">
-                    <ProfileActions
-                      profile={profile}
-                      onEdit={openEditProfile}
-                      onTest={testProfile}
-                      onDefault={setDefaultProfile}
-                      onDelete={deleteProfile}
-                      isBusy={isBusy}
-                    />
+                    {!("sharedBy" in profile) && (
+                      <ProfileActions
+                        profile={profile}
+                        onEdit={openEditProfile}
+                        onShare={() => {
+                          setSharingProfile(profile);
+                          setShareOpen(true);
+                        }}
+                        onTest={testProfile}
+                        onDefault={setDefaultProfile}
+                        onDelete={deleteProfile}
+                        isBusy={isBusy}
+                      />
+                    )}
                   </TableCell>
                 </TableRow>
               ))}
@@ -102,6 +119,14 @@ export function ProfilesPanel({
           </Empty>
         )}
       </CardContent>
+      {sharingProfile && (
+        <ProfileShareDialog
+          profile={sharingProfile}
+          open={shareOpen}
+          onClose={() => setShareOpen(false)}
+          onClosed={() => setSharingProfile(null)}
+        />
+      )}
     </Card>
   );
 }
@@ -109,6 +134,7 @@ export function ProfilesPanel({
 function ProfileActions({
   profile,
   onEdit,
+  onShare,
   onTest,
   onDefault,
   onDelete,
@@ -116,6 +142,7 @@ function ProfileActions({
 }: {
   profile: PublicOssProfile;
   onEdit: (profile: PublicOssProfile) => void;
+  onShare: () => void;
   onTest: (profile: PublicOssProfile) => void;
   onDefault: (profile: PublicOssProfile) => void;
   onDelete: (profile: PublicOssProfile) => void;
@@ -132,6 +159,7 @@ function ProfileActions({
           <Button
             type="button"
             id={`profile-actions-${profile.id}`}
+            aria-label={`Open actions for ${profile.name}`}
             variant="ghost"
             size="icon-sm"
             disabled={testing || settingDefault || deleting}
@@ -149,6 +177,7 @@ function ProfileActions({
           <DropdownMenuItem onClick={() => onEdit(profile)}>
             Edit
           </DropdownMenuItem>
+          <DropdownMenuItem onClick={onShare}>Share profile</DropdownMenuItem>
           <DropdownMenuItem disabled={testing} onClick={() => onTest(profile)}>
             {testing && <Loader2Icon className="animate-spin" />}
             Test

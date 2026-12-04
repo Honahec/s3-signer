@@ -76,7 +76,12 @@ export function getAuthOptions(): NextAuthOptions {
       async signIn({ profile, user }) {
         const pocketProfile = profile as PocketIdProfile | undefined;
         if (!pocketProfile?.sub || !hasAdminGroup(profileGroups(pocketProfile))) return false;
-        const version = await startOidcSession(config, pocketProfile.sub);
+        const username = (pocketProfile.preferred_username ?? pocketProfile.username)?.trim();
+        const name = pocketProfile.name?.trim();
+        const displayName = name && username && name !== username
+          ? `${name} (@${username})`
+          : username || name || pocketProfile.sub;
+        const version = await startOidcSession(config, pocketProfile.sub, displayName);
         if (version === null) return false;
         user.oidcSessionVersion = version;
         return true;
@@ -100,7 +105,9 @@ export function getAuthOptions(): NextAuthOptions {
           (token.oidcIssuer !== undefined && token.oidcIssuer !== config.oidcIssuer) ||
           (token.oidcClientId !== undefined && token.oidcClientId !== config.oidcClientId) ||
           !(await isCurrentSession(
-            [config.oidcIssuer, config.oidcClientId, token.sub], token.oidcSessionVersion ?? 0
+            [config.oidcIssuer, config.oidcClientId, token.sub],
+            token.oidcSessionVersion ?? 0,
+            token.name?.trim() || token.sub,
           ))) {
           return { expires: session.expires };
         }

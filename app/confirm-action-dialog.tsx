@@ -3,6 +3,7 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { FieldError } from "@/components/ui/field";
 
 export interface Confirmation {
   title: string;
@@ -13,10 +14,11 @@ export interface Confirmation {
   submit: () => Promise<void>;
 }
 
-export function ConfirmActionDialog({ confirmation, open, busy, onClose, onClosed }: {
+export function ConfirmActionDialog({ confirmation, open, busy, error, onClose, onClosed }: {
   confirmation: Confirmation;
   open: boolean;
   busy: boolean;
+  error?: string | null;
   onClosed: () => void;
   onClose: () => void;
 }) {
@@ -27,9 +29,10 @@ export function ConfirmActionDialog({ confirmation, open, busy, onClose, onClose
         document.getElementById(confirmation.triggerId) ?? document.getElementById(confirmation.fallbackId)
       }>
         <AlertDialogHeader>
-          <AlertDialogTitle>{confirmation.title}</AlertDialogTitle>
+          <AlertDialogTitle className="wrap-anywhere">{confirmation.title}</AlertDialogTitle>
           <AlertDialogDescription>{confirmation.description}</AlertDialogDescription>
         </AlertDialogHeader>
+        {error && <FieldError>{error}</FieldError>}
         <AlertDialogFooter>
           <AlertDialogCancel ref={cancel} disabled={busy}>Cancel</AlertDialogCancel>
           <AlertDialogAction variant="destructive" disabled={busy} onClick={confirmation.submit}>

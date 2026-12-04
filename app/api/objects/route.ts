@@ -1,8 +1,8 @@
 import { rejectImplicitMethods } from "@/lib/http-methods";
 import { NextResponse } from "next/server";
-import { HttpError, jsonError } from "@/lib/api";
+import { jsonError } from "@/lib/api";
 import { requireUser } from "@/lib/auth";
-import { mapProfile, query } from "@/lib/db";
+import { requireUsableProfile } from "@/lib/profile-shares";
 import { listObjects } from "@/lib/s3";
 import { listObjectsSchema } from "@/lib/validators";
 
@@ -19,16 +19,8 @@ export async function GET(request: Request) {
       continuationToken: url.searchParams.get("continuationToken") ?? undefined,
     });
 
-    const profileResult = await query(
-      "SELECT * FROM oss_profiles WHERE id = $1 AND owner_sub = $2 AND disabled_at IS NULL",
-      [params.profileId, user.id]
-    );
-    if (profileResult.rowCount === 0) {
-      throw new HttpError(404, "OSS profile not found");
-    }
-
-    const result = await listObjects(mapProfile(profileResult.rows[0]), params);
-    return NextResponse.json(result);
+    const profile = await requireUsableProfile(user.id, params.profileId);
+    return NextResponse.json(await listObjects(profile, params));
   } catch (error) {
     return jsonError(error);
   }

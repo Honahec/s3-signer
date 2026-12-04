@@ -24,7 +24,7 @@ LOCAL_DEV_AUTH_BYPASS=true
 This bypass only works when `AUTH_URL`, `NEXTAUTH_URL`, or `PUBLIC_APP_URL`
 points at localhost or `127.0.0.1`, and it is disabled during `next build`.
 
-API key management requires an OIDC session. Use local test accounts, temporary buckets and generated keys for integration tests.
+API key management and profile sharing require an OIDC session. Use local test accounts, temporary buckets and generated keys for integration tests.
 
 ## Version and publish
 

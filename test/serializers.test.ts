@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { publicLink, publicProfile } from "@/lib/serializers";
+import { publicLink, publicProfile, publicSharedProfile } from "@/lib/serializers";
 import type { DownloadLink, OssProfile } from "@/lib/types";
 
 describe("serializers", () => {
@@ -23,6 +23,12 @@ describe("serializers", () => {
 
     expect(publicProfile(profile)).not.toHaveProperty("encryptedSecretAccessKey");
     expect(publicProfile(profile)).not.toHaveProperty("encryptedSessionToken");
+    const shared = publicSharedProfile(profile, "Avery");
+    expect(shared).toMatchObject({ id: profile.id, sharedBy: "Avery", isDefault: false });
+    expect(shared).not.toHaveProperty("ownerSub");
+    expect(shared).not.toHaveProperty("accessKeyId");
+    expect(shared).not.toHaveProperty("encryptedSecretAccessKey");
+    expect(shared).not.toHaveProperty("encryptedSessionToken");
   });
 
   it("marks links expired by time or max downloads", () => {

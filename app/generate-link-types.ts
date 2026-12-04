@@ -1,6 +1,6 @@
 import type { FormEvent } from "react";
 import type { ArchiveLayout } from "@/lib/archive-layout";
-import type { ObjectInfo, PublicOssProfile } from "@/lib/types";
+import type { DashboardOssProfile, ObjectInfo } from "@/lib/types";
 
 export interface ArchiveCreatePayload {
   readonly objectKeys: readonly string[];
@@ -9,9 +9,9 @@ export interface ArchiveCreatePayload {
 }
 
 export interface GenerateLinkPanelProps {
-  readonly profiles: readonly PublicOssProfile[];
+  readonly profiles: readonly DashboardOssProfile[];
   readonly selectedProfileId: string;
-  readonly selectedProfile: PublicOssProfile | null;
+  readonly selectedProfile: DashboardOssProfile | null;
   readonly objects: readonly ObjectInfo[];
   readonly objectKey: string;
   readonly objectSearch: string;

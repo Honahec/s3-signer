@@ -33,7 +33,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { BusyIcon } from "@/app/generate-link-shared";
 import { formatBytes } from "@/lib/format";
-import type { ObjectInfo, PublicOssProfile } from "@/lib/types";
+import type { DashboardOssProfile, ObjectInfo } from "@/lib/types";
 
 export function ObjectBrowserDialog({
   open,
@@ -49,7 +49,7 @@ export function ObjectBrowserDialog({
   onSelect,
 }: {
   readonly open: boolean;
-  readonly selectedProfile: PublicOssProfile | null;
+  readonly selectedProfile: DashboardOssProfile | null;
   readonly objectSearch: string;
   readonly objects: readonly ObjectInfo[];
   readonly nextContinuationToken: string | undefined;

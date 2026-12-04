@@ -50,9 +50,9 @@ export function HistoryPanel({
             <TableHeader>
               <TableRow>
                 <TableHead>Object</TableHead>
-                <TableHead>Profile</TableHead>
-                <TableHead>Expires</TableHead>
-                <TableHead>Downloads</TableHead>
+                <TableHead className="hidden md:table-cell">Profile</TableHead>
+                <TableHead className="hidden md:table-cell">Expires</TableHead>
+                <TableHead className="hidden md:table-cell">Downloads</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
               </TableRow>
@@ -60,12 +60,20 @@ export function HistoryPanel({
             <TableBody>
               {links.map((link) => (
                 <TableRow key={link.id}>
-                  <TableCell className="max-w-80 truncate font-medium">
-                    {link.objectKey}
+                  <TableCell className="whitespace-normal wrap-anywhere md:max-w-80 md:truncate">
+                    <div className="font-medium md:truncate">{link.objectKey}</div>
+                    <div className="mt-0.5 flex flex-col gap-0.5 text-xs text-muted-foreground md:hidden">
+                      <span>{link.profileName}</span>
+                      <span>{formatDate(link.validUntil)}</span>
+                      <span>
+                        {link.downloadsServed}{link.maxDownloads ? ` / ${link.maxDownloads}` : ""}{" "}
+                        {link.downloadsServed === 1 && !link.maxDownloads ? "download" : "downloads"}
+                      </span>
+                    </div>
                   </TableCell>
-                  <TableCell>{link.profileName}</TableCell>
-                  <TableCell>{formatDate(link.validUntil)}</TableCell>
-                  <TableCell>
+                  <TableCell className="hidden md:table-cell">{link.profileName}</TableCell>
+                  <TableCell className="hidden md:table-cell">{formatDate(link.validUntil)}</TableCell>
+                  <TableCell className="hidden md:table-cell">
                     {link.downloadsServed}
                     {link.maxDownloads ? ` / ${link.maxDownloads}` : ""}
                   </TableCell>
@@ -83,7 +91,7 @@ export function HistoryPanel({
                               onClick={() =>
                                 copyLink(link.downloadUrl, link.id)
                               }
-                              disabled={isBusy(`copy-link:${link.id}`)}
+                              disabled={link.isShareRevoked || isBusy(`copy-link:${link.id}`)}
                             />
                           }
                         >
@@ -142,6 +150,9 @@ export function HistoryPanel({
 }
 
 function LinkStatus({ link }: { link: LinkResponse }) {
+  if (link.isShareRevoked) {
+    return <Badge variant="destructive">Share revoked</Badge>;
+  }
   if (link.isDisabled) {
     return <Badge variant="destructive">Profile disabled</Badge>;
   }

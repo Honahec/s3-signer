@@ -101,10 +101,11 @@ export function GenerateLinkPanel({
     <Card>
       <CardHeader>
         <CardTitle>Generate Link</CardTitle>
-        <CardDescription>
+        <CardDescription className="wrap-anywhere">
           {selectedProfile
             ? `${selectedProfile.bucket} · ${selectedProfile.endpoint}`
             : "No OSS profile selected"}
+          {selectedProfile && "sharedBy" in selectedProfile && ` · Shared by ${selectedProfile.sharedBy}`}
         </CardDescription>
         <CardAction>
           <Button type="button" variant="outline" size="sm" onClick={onOpenProfile}>

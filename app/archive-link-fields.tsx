@@ -23,7 +23,7 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty";
-import type { ObjectInfo, PublicOssProfile } from "@/lib/types";
+import type { DashboardOssProfile, ObjectInfo } from "@/lib/types";
 import { BusyIcon, LinkOptions, ProfileField } from "@/app/generate-link-shared";
 
 export function ArchiveLinkFields({
@@ -49,7 +49,7 @@ export function ArchiveLinkFields({
   onAppendObjectKey,
   onRemoveObjectKey,
 }: {
-  readonly profiles: readonly PublicOssProfile[];
+  readonly profiles: readonly DashboardOssProfile[];
   readonly selectedProfileId: string;
   readonly objectSearch: string;
   readonly objects: readonly ObjectInfo[];

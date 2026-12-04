@@ -8,7 +8,7 @@ vi.mock("@/lib/db", async (importOriginal) => {
   return { ...actual, query: vi.fn(), withTransaction: vi.fn() };
 });
 vi.mock("@/lib/s3-archive", () => ({ createArchiveObject: vi.fn() }));
-vi.mock("@/lib/s3", () => ({ deleteObject: vi.fn() }));
+vi.mock("@/lib/s3", () => ({ deleteObject: vi.fn(), signDownloadUrl: vi.fn() }));
 vi.mock("@/lib/env", () => ({
   buildDownloadUrl: (id: string) => `https://download.test/${id}`,
   getAppConfig: () => ({ oidcAdminGroups: ["admins"] }),
@@ -20,9 +20,10 @@ import { POST as webCreateArchive } from "@/app/api/archives/route";
 import { POST as webCreateLink } from "@/app/api/links/route";
 import { GET as webGetLink } from "@/app/api/links/[id]/route";
 import { POST as webDeleteLink } from "@/app/api/links/[id]/delete/route";
+import { GET as downloadLink } from "@/app/download/[id]/route";
 import { query, withTransaction } from "@/lib/db";
 import { createArchiveObject } from "@/lib/s3-archive";
-import { deleteObject } from "@/lib/s3";
+import { deleteObject, signDownloadUrl } from "@/lib/s3";
 import { POST as createLink } from "@/app/api/v1/links/route";
 import { GET as getLink } from "@/app/api/v1/links/[id]/route";
 import { POST as deleteLink } from "@/app/api/v1/links/[id]/delete/route";
@@ -119,6 +120,51 @@ describe("Web routes", () => {
       url: `https://download.test/${linkId}`,
     });
     expect(createArchiveObject).toHaveBeenCalledWith(expect.objectContaining({ id: profileId }), expect.stringMatching(/\.zip$/), ["folder/a.txt"], "preserve");
+  });
+
+  it("saves a shared link under the recipient and its original grant", async () => {
+    const recipient = "recipient-b";
+    const shareId = "40000000-0000-4000-8000-000000000004";
+    vi.mocked(getServerSession).mockResolvedValueOnce({ user: { id: recipient, groups: ["admins"] }, expires: "2099-01-01" });
+    mockedQuery.mockResolvedValueOnce(result([{ ...profile, share_id: shareId }]));
+    const client = { query: vi.fn()
+      .mockResolvedValueOnce(result([{ id: shareId }]))
+      .mockResolvedValueOnce(result([{ ...link, owner_sub: recipient, profile_share_id: shareId }])) };
+    mockedTransaction.mockImplementation((callback) => callback(client as never));
+
+    const response = await webCreateLink(request("/api/links", { profileId, objectKey: "file", validForSeconds: null }));
+
+    expect(response.status).toBe(201);
+    expect(client.query.mock.calls[0]?.[1]).toEqual([shareId]);
+    expect(client.query.mock.calls[1]?.[1]).toEqual(expect.arrayContaining([recipient, profileId, shareId]));
+    expect(client.query.mock.calls[1]?.[1]).not.toContain(owner);
+  });
+
+  it("cleans up an uploaded archive if its share was revoked during creation", async () => {
+    vi.mocked(getServerSession).mockResolvedValueOnce({ user: { id: "recipient-b", groups: ["admins"] }, expires: "2099-01-01" });
+    mockedQuery.mockResolvedValueOnce(result([{ ...profile, share_id: "40000000-0000-4000-8000-000000000004" }]));
+    const client = { query: vi.fn().mockResolvedValueOnce(result([])) };
+    mockedTransaction.mockImplementation((callback) => callback(client as never));
+
+    const response = await webCreateArchive(request("/api/archives", { profileId, objectKeys: ["folder/a.txt"], validForSeconds: null }));
+
+    expect(response.status).toBe(404);
+    expect(createArchiveObject).toHaveBeenCalledOnce();
+    expect(client.query).toHaveBeenCalledOnce();
+    expect(deleteObject).toHaveBeenCalledWith(expect.objectContaining({ id: profileId }), expect.stringMatching(/^s3-signer-archives\/recipient-b\/.+\.zip$/));
+  });
+});
+
+describe("Public downloads", () => {
+  it("stops a revoked shared link before signing or consuming a download", async () => {
+    const client = { query: vi.fn().mockResolvedValueOnce(result([{ ...link, share_revoked_at: new Date() }])) };
+    mockedTransaction.mockImplementation((callback) => callback(client as never));
+
+    const response = await downloadLink(request("/download/" + linkId), { params: Promise.resolve({ id: linkId }) });
+
+    expect(response.status).toBe(410);
+    expect(signDownloadUrl).not.toHaveBeenCalled();
+    expect(client.query).toHaveBeenCalledOnce();
   });
 });
 

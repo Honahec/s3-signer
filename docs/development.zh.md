@@ -22,7 +22,7 @@ LOCAL_DEV_AUTH_BYPASS=true
 
 只有当 `AUTH_URL`、`NEXTAUTH_URL` 或 `PUBLIC_APP_URL` 指向 localhost 或 `127.0.0.1` 时，这项设置才会生效。`next build` 期间会禁用该功能。
 
-管理 API Key 需要 OIDC 会话。集成测试使用本地测试账号、临时存储桶和专门生成的密钥。
+管理 API Key 和分享 OSS 配置需要 OIDC 会话。集成测试使用本地测试账号、临时存储桶和专门生成的密钥。
 
 ## 版本管理与发布
 

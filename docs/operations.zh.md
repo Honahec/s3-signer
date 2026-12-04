@@ -25,7 +25,7 @@ docker compose up -d app
 
 使用 Pocket ID v2.17 或更新版本。在 Pocket ID 中限制 S3 Signer 客户端只能由 `OIDC_ADMIN_GROUPS` 中的组访问，并将 **Back-Channel Logout URL** 设为 `{PUBLIC_APP_URL}/api/auth/backchannel-logout`。Pocket ID 需要能访问这个 URL。[Pocket ID 发布说明](https://github.com/pocket-id/pocket-id/releases/tag/v2.17.0)
 
-将 `POCKET_ID_API_KEY` 设置为具有 `users:read` 和 `oidc-clients:read` 权限的 Pocket ID API key，然后重新部署 S3 Signer。应用验证通知签名后结束该用户的网页会话，再检查用户当前的客户端授权和组权限，确认停权后撤销其全部 key。用户失去最后一个允许组或主动撤销授权时会触发检查。需要停止公开下载时，可删除短链或停用相应 profile。
+将 `POCKET_ID_API_KEY` 设置为具有 `users:read` 和 `oidc-clients:read` 权限的 Pocket ID API key，然后重新部署 S3 Signer。应用验证通知签名后结束该用户的网页会话，再检查用户当前的客户端授权和组权限，确认停权后撤销其全部 key。用户失去最后一个允许组或主动撤销授权时会触发检查。需要停止公开下载时，可删除短链、停用相应配置，或撤销创建这些短链时使用的配置分享。配置所有者失去应用访问权限时，接收方需等到所有者恢复权限才能继续使用该配置。
 
 S3 Signer 在启动时及之后每隔 `OIDC_ACCESS_RECHECK_SECONDS` 核对一次访问权限，默认间隔为 300 秒。Pocket ID 查询失败时应用会记录日志并重试。查询尚未恢复时收到有效的登出通知，应用会在核对完成前暂停该用户的 key。权限恢复后，用户需要重新登录并创建新 key。
 
@@ -70,3 +70,5 @@ MODE=debug
 ## 回退镜像
 
 升级前，记录运行中容器的镜像摘要并备份 PostgreSQL。将 `IMAGE_TAG` 设为上一个稳定版本，执行 `docker compose pull app && docker compose up -d app`。用 GET 检查 `/api/healthz`，然后访问测试链接并确认能下载文件。若要精确指定镜像，在 Compose 覆盖文件中将应用镜像设为 `ghcr.io/honahec/s3-signer@sha256:…`。回退时使用相同的数据库和加密密钥，并提前确认旧镜像兼容已执行的数据库迁移。
+
+回退到支持配置分享之前的镜像时，先清理因撤销分享而失效的短链。旧镜像仅根据短链和配置记录处理下载。

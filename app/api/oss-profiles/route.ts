@@ -4,7 +4,8 @@ import { randomUUID } from "crypto";
 import { HttpError, jsonError } from "@/lib/api";
 import { requireUser } from "@/lib/auth";
 import { encryptSecret } from "@/lib/crypto";
-import { mapProfile, query, withTransaction } from "@/lib/db";
+import { mapProfile, withTransaction } from "@/lib/db";
+import { listDashboardProfiles } from "@/lib/profile-shares";
 import { publicProfile } from "@/lib/serializers";
 import { createProfileSchema } from "@/lib/validators";
 
@@ -14,15 +15,8 @@ export const { HEAD, OPTIONS } = rejectImplicitMethods("GET, POST");
 export async function GET() {
   try {
     const user = await requireUser();
-    const result = await query(
-      `SELECT * FROM oss_profiles
-       WHERE owner_sub = $1 AND disabled_at IS NULL
-       ORDER BY is_default DESC, created_at DESC`,
-      [user.id]
-    );
-
-    return NextResponse.json({
-      profiles: result.rows.map(mapProfile).map(publicProfile),
+    return NextResponse.json(await listDashboardProfiles(user.id), {
+      headers: { "Cache-Control": "no-store" },
     });
   } catch (error) {
     return jsonError(error);

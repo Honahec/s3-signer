@@ -34,7 +34,8 @@ notification and ends the affected user's web sessions. It checks the
 user's current client authorization and group membership before revoking
 all of that user's keys. Losing the last eligible group or revoking consent
 triggers this check. Public downloads can be stopped by deleting their
-links or disabling the relevant profile.
+links, disabling the relevant profile, or revoking the profile share that was used to create them.
+When a profile owner loses app access, recipients can use that profile again once the owner's app access is restored.
 
 S3 Signer checks access at startup and after each
 `OIDC_ACCESS_RECHECK_SECONDS` interval (300 by default). A failed Pocket ID
@@ -94,3 +95,5 @@ diagnostic details and `/api/archives` logs the failing stage.
 ## Roll back an image
 
 Record the running container's image digest and back up PostgreSQL before upgrading. Set `IMAGE_TAG` to the previous stable version and run `docker compose pull app && docker compose up -d app`. Verify `/api/healthz` and redeem a test link. For an exact digest, override the app image in a Compose override file with `ghcr.io/honahec/s3-signer@sha256:…`. Keep the same database and encryption key; review migration compatibility before reverting an image.
+
+Clean up revoked shared links before rolling back to an image that predates profile sharing. Those images serve links based on the link and profile records alone.

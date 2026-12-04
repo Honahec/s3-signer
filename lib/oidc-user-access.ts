@@ -24,13 +24,27 @@ export async function lockOidcUser(client: PoolClient, account: Account) {
   return access;
 }
 
-export async function isCurrentSession(account: Account, version: number) {
-  const { rows: [access] } = await query<Access>(
-    `SELECT session_version, status FROM oidc_user_access
+export async function isCurrentSession(account: Account, version: number, displayName: string) {
+  const { rows: [access] } = await query<Access & { display_name: string | null }>(
+    `SELECT session_version, status, display_name FROM oidc_user_access
      WHERE issuer = $1 AND client_id = $2 AND owner_sub = $3`,
     account,
   );
-  return access ? access.status === "active" && access.session_version === version : version === 0;
+  if ((access?.session_version ?? 0) !== version || (access && access.status !== "active")) {
+    return false;
+  }
+  if (access?.display_name) return true;
+
+  // Add users with sessions from before the sharing directory was introduced.
+  const result = await query(
+    `INSERT INTO oidc_user_access (issuer, client_id, owner_sub, display_name)
+     VALUES ($1, $2, $3, $4)
+     ON CONFLICT (issuer, client_id, owner_sub) DO UPDATE
+       SET display_name = COALESCE(oidc_user_access.display_name, EXCLUDED.display_name)
+       WHERE oidc_user_access.status = 'active' AND oidc_user_access.session_version = $5`,
+    [...account, displayName, version],
+  );
+  return Boolean(result.rowCount);
 }
 
 async function setStatus(client: PoolClient, account: Account, status: Status, endSessions: boolean) {
@@ -49,15 +63,19 @@ async function revokeOwnerKeys(client: PoolClient, ownerSub: string) {
   return result.rowCount ?? 0;
 }
 
-export async function startOidcSession(config: AppConfig, ownerSub: string) {
+export async function startOidcSession(config: AppConfig, ownerSub: string, displayName: string) {
   const account: Account = [config.oidcIssuer, config.oidcClientId, ownerSub];
   return withTransaction(async (client) => {
     const access = await lockOidcUser(client, account);
     if (access.status === "suspended") return null;
     if (access.status !== "active") {
       if (config.pocketIdApiKey && !(await hasPocketIdAccess(config, ownerSub))) return null;
-      await setStatus(client, account, "active", false);
     }
+    await client.query(
+      `UPDATE oidc_user_access SET status = 'active', display_name = $4
+       WHERE issuer = $1 AND client_id = $2 AND owner_sub = $3`,
+      [...account, displayName],
+    );
     return access.session_version;
   });
 }
