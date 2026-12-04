@@ -8,15 +8,17 @@ OSS profiles, browse objects, and create public links that redirect to fresh
 short-lived presigned URLs.
 
 <!-- release-info:start -->
-[Version v2.3.0](https://github.com/Honahec/s3-signer/releases/tag/v2.3.0) · [Changelog](https://github.com/Honahec/s3-signer/blob/v2.3.0/CHANGELOG.md#v230)
+[Version v2.4.0](https://github.com/Honahec/s3-signer/releases/tag/v2.4.0) · [Changelog](https://github.com/Honahec/s3-signer/blob/v2.4.0/CHANGELOG.md#v240)
 
 <details>
-<summary>Changes in v2.3.0</summary>
+<summary>Changes in v2.4.0</summary>
 
-- Application endpoints accept only GET and/or POST. Use GET for health checks. Download links reject HEAD without consuming a download.
-- Confirm link deletion and profile disabling in keyboard-accessible dialogs. The ZIP form shows activity while the archive is being created.
-- Stream ZIP64 archives and upload small archives in one storage request.
-- Add automated application checks, dependency reviews and runtime image scanning. See the development guide for the pnpm release workflow.
+- Container images include the release version and bilingual changelog notes. The GHCR description links to the corresponding changelog section.
+- Update Alpine packages in the runtime image and remove the bundled npm CLI.
+- Configure Pocket ID to revoke a user's web sessions and API keys after consent or group access is withdrawn. Operators can also suspend a user locally.
+- New API keys bind to one enabled profile and expire after 30 days by default. Clients that omit `profileId` use their owner's enabled default profile.
+- Share OSS profiles with other signed-in S3 Signer users. Revoking a share removes their access and disables the download links they created through it.
+- Create profile invitation links with an expiration and a maximum number of acceptances. Users on the same instance accept directly, and the owner approves requests from paired instances.
 
 </details>
 <!-- release-info:end -->

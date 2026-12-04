@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v2.4.0
+
 ### English
 
 - Container images include the release version and bilingual changelog notes. The GHCR description links to the corresponding changelog section.
