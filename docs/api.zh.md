@@ -4,9 +4,11 @@
 
 应用接口仅接受各自声明的 GET 或 POST，包括认证和公开下载接口。其他方法返回 HTTP 405。健康检查使用 GET。对下载链接发送 HEAD 不会消耗下载次数。
 
-登录后，打开控制台的 **API Key** 页签创建、复制或撤销密钥。每个密钥都可以绑定一个 OSS 配置或设置过期时间。创建时保存完整的 `s3s_…` 令牌，之后控制台只显示前缀。
+登录后，打开控制台的 **API Key** 页签创建、复制或撤销密钥。新密钥绑定一个启用的 OSS 配置，默认有效期为 30 天。创建时保存完整的 `s3s_…` 令牌，之后控制台只显示前缀。
 
-密钥管理使用网页端的 OIDC 会话。`GET /api/api-keys` 列出尚未撤销的密钥。`POST /api/api-keys` 接受 `name`，可选字段为 `profileId` 和 `expiresInSeconds`。`POST /api/api-keys/:id/revoke` 立即撤销密钥。
+密钥管理使用网页端的 OIDC 会话。`GET /api/api-keys` 列出尚未撤销的密钥。`POST /api/api-keys` 接受 `name`，可选字段为 `profileId` 和 `expiresInSeconds`。省略 `profileId` 时使用所有者启用的默认配置。若没有启用的默认配置，请传入该用户拥有的启用配置 UUID。`POST /api/api-keys/:id/revoke` 立即撤销密钥。过去签发的密钥沿用原有效期和配置范围。
+
+为 CI 设置有权访问 S3 Signer 的专用 Pocket ID 账号，并为该账号创建权限仅覆盖任务所需存储桶或路径的 OSS 配置。为该配置签发短期密钥，存入 CI 的密钥存储。轮换时先更新任务使用的密钥，再撤销旧密钥。
 
 控制台使用 `POST /api/oss-profiles/:id` 更新配置，使用 `POST /api/oss-profiles/:id/disable` 停用配置，使用 `POST /api/links/:id/delete` 删除链接。这些使用会话认证的操作和密钥撤销都要求设置 `Content-Type: application/json`，请求体为空时也需要设置。
 
@@ -21,7 +23,7 @@
 
 两个创建接口都返回 `201 { url, link }`。`validForSeconds` 默认值为 `86400`，传 `null` 表示永久有效。`maxDownloads` 和 `downloadFilename` 均为可选字段。
 
-密钥已绑定配置时，省略 `profile` 即使用该配置，指定其他 UUID 或名称会返回 `403`。对于未绑定的密钥，省略 `profile` 时会使用所有者当前启用的默认配置，也可以传入已启用配置的 UUID 或完整名称。如果有多个同名配置，接口返回 `409`，此时应使用 UUID。配置不存在或已停用时返回 `404`。查询与删除仅限密钥所有者的链接，绑定密钥还受配置范围限制。访问范围以外的链接会返回 `404`。
+密钥已绑定配置时，省略 `profile` 即使用该配置，指定其他 UUID 或名称会返回 `403`。对于过去签发的未绑定密钥，省略 `profile` 时会使用所有者当前启用的默认配置，也可以传入已启用配置的 UUID 或完整名称。如果有多个同名配置，接口返回 `409`，此时应使用 UUID。配置不存在或已停用时返回 `404`。查询与删除仅限密钥所有者的链接，绑定密钥还受配置范围限制。访问范围以外的链接会返回 `404`。
 
 ```bash
 curl -fsS https://gurl.honahec.cc/api/v1/links \

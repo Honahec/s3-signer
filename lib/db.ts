@@ -56,14 +56,31 @@ export async function withTransaction<T>(
 
 export async function ensureDatabase() {
   if (!schemaReady) {
-    schemaReady = migrate();
+    schemaReady = migrate().catch((error) => {
+      schemaReady = undefined;
+      throw error;
+    });
   }
 
   return schemaReady;
 }
 
 async function migrate() {
-  const db = getPool();
+  const client = await getPool().connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SELECT pg_advisory_xact_lock(hashtextextended('s3-signer schema', 0))");
+    await migrateSchema(client);
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+async function migrateSchema(db: PoolClient) {
   await db.query(`
     CREATE TABLE IF NOT EXISTS oss_profiles (
       id uuid PRIMARY KEY,
@@ -99,6 +116,26 @@ async function migrate() {
   await db.query(
     "CREATE INDEX IF NOT EXISTS idx_api_keys_owner_active ON api_keys(owner_sub, created_at DESC) WHERE revoked_at IS NULL"
   );
+  await db.query(`
+    CREATE TABLE IF NOT EXISTS oidc_user_access (
+      issuer text NOT NULL,
+      client_id text NOT NULL,
+      owner_sub text NOT NULL,
+      session_version integer NOT NULL DEFAULT 0,
+      status text NOT NULL DEFAULT 'active'
+        CHECK (status IN ('active', 'pending', 'revoked', 'suspended')),
+      PRIMARY KEY (issuer, client_id, owner_sub)
+    )
+  `);
+  await db.query(`
+    CREATE TABLE IF NOT EXISTS oidc_logout_receipts (
+      issuer text NOT NULL,
+      client_id text NOT NULL,
+      jti text NOT NULL,
+      expires_at timestamptz NOT NULL,
+      PRIMARY KEY (issuer, client_id, jti)
+    )
+  `);
   await db.query(`
     CREATE TABLE IF NOT EXISTS download_links (
       id uuid PRIMARY KEY,

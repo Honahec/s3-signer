@@ -24,7 +24,7 @@ export async function POST(request: Request) {
   try {
     const user = await requireSessionUser();
     const payload = createApiKeySchema.parse(await readJson(request));
-    return NextResponse.json(await createApiKey(user.id, payload), {
+    return NextResponse.json(await createApiKey(user.id, user.oidcSessionVersion, payload), {
       status: 201,
       headers: { "Cache-Control": "no-store" },
     });

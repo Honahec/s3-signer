@@ -15,10 +15,12 @@ vi.mock("@/lib/env", () => ({
 }));
 vi.mock("@/lib/db", async (importOriginal) => {
   const actual = await importOriginal<typeof DbModule>();
-  return { ...actual, query: vi.fn() };
+  return { ...actual, query: vi.fn(), withTransaction: vi.fn() };
 });
+vi.mock("@/lib/oidc-user-access", () => ({ lockOidcUser: vi.fn() }));
 import { getServerSession } from "next-auth";
-import { query } from "@/lib/db";
+import { query, withTransaction } from "@/lib/db";
+import { lockOidcUser } from "@/lib/oidc-user-access";
 import { apiKeyProfileLabel, apiKeyStatus } from "@/app/dashboard-utils";
 import { GET, POST } from "@/app/api/api-keys/route";
 import { POST as revoke } from "@/app/api/api-keys/[id]/revoke/route";
@@ -47,6 +49,9 @@ function session(id = owner) {
 beforeEach(() => {
   vi.resetAllMocks();
   session();
+  vi.mocked(withTransaction).mockImplementation((callback) =>
+    callback({ query: mockedQuery } as unknown as import("pg").PoolClient));
+  vi.mocked(lockOidcUser).mockResolvedValue({ status: "active", session_version: 0 });
 });
 
 afterEach(() => vi.unstubAllEnvs());
@@ -95,6 +100,35 @@ describe("API key management routes", () => {
     }));
 
     expect(response.status).toBe(400);
+    expect(mockedQuery).not.toHaveBeenCalled();
+  });
+
+  it("defaults to 30 days and the owner's default profile", async () => {
+    mockedQuery.mockResolvedValueOnce({
+      rows: [{ ...keyRow, profileId }], rowCount: 1, command: "INSERT", oid: 0, fields: [],
+    });
+    const start = Date.now();
+    const response = await POST(new Request("http://test/api/api-keys", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: "automation" }),
+    }));
+    const [sql, values] = mockedQuery.mock.calls[0]!;
+    expect(response.status).toBe(201);
+    expect(sql).toContain("owner_sub = $2 AND disabled_at IS NULL");
+    expect(sql).toContain("$6::uuid IS NULL AND is_default");
+    expect(values?.[5]).toBeNull();
+    expect((values?.[6] as Date).getTime()).toBeGreaterThanOrEqual(start + 30 * 86_400_000);
+  });
+
+  it("refuses key issuance when the session was revoked after the HTTP check", async () => {
+    vi.mocked(lockOidcUser).mockResolvedValueOnce({ status: "active", session_version: 1 });
+    const response = await POST(new Request("http://test/api/api-keys", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: "automation" }),
+    }));
+    expect(response.status).toBe(401);
     expect(mockedQuery).not.toHaveBeenCalled();
   });
 

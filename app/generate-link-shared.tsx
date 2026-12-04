@@ -101,22 +101,26 @@ const validityOptions = [
   { value: "86400", label: "1 day" },
   { value: "604800", label: "7 days" },
   { value: "2592000", label: "30 days" },
-  { value: "Permanent", label: "Permanent" },
 ];
+
+const permanent = { value: "Permanent", label: "Permanent" };
 
 export function ValidityField({
   value,
   onValueChange,
+  allowPermanent = true,
 }: {
   readonly value: string;
   readonly onValueChange: (value: string) => void;
+  readonly allowPermanent?: boolean;
 }) {
   const labelId = useId();
+  const options = allowPermanent ? [...validityOptions, permanent] : validityOptions;
   return (
     <Field>
       <FieldLabel id={labelId}>Valid for</FieldLabel>
       <Select
-        items={validityOptions}
+        items={options}
         value={value}
         onValueChange={(next) => onValueChange(next ?? value)}
       >
@@ -125,7 +129,7 @@ export function ValidityField({
         </SelectTrigger>
         <SelectContent>
           <SelectGroup>
-            {validityOptions.map(({ value, label }) => (
+            {options.map(({ value, label }) => (
               <SelectItem key={value} value={value}>{label}</SelectItem>
             ))}
           </SelectGroup>

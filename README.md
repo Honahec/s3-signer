@@ -23,7 +23,7 @@ short-lived presigned URLs.
 
 ## Features
 
-- PocketID/OIDC login with admin group access control.
+- Pocket ID login with group access control and configurable session and key revocation.
 - Encrypted storage credentials for S3-compatible services such as Aliyun OSS.
 - Object browser with keyword search.
 - Link creation, link history, soft delete, and cleanup support.

@@ -51,6 +51,7 @@ import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
   SelectTrigger,
   SelectValue,
@@ -64,8 +65,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import type { PublicApiKey, PublicOssProfile } from "@/lib/types";
-
-const UNBOUND = "unbound";
+import { DEFAULT_API_KEY_EXPIRATION_SECONDS } from "@/lib/api-key-policy";
 
 interface ApiKeysPanelProps {
   readonly profiles: readonly PublicOssProfile[];
@@ -86,22 +86,23 @@ export function ApiKeysPanel({ profiles, ownerId }: ApiKeysPanelProps) {
   const createTrigger = useRef<HTMLButtonElement>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [name, setName] = useState("");
-  const [profileId, setProfileId] = useState(UNBOUND);
-  const [validForSeconds, setValidForSeconds] = useState("Permanent");
+  const [profileId, setProfileId] = useState("");
+  const [validForSeconds, setValidForSeconds] = useState(String(DEFAULT_API_KEY_EXPIRATION_SECONDS));
   const [creating, setCreating] = useState(false);
   const [issuedToken, setIssuedToken] = useState<string | null>(null);
   const [revokeKey, setRevokeKey] = useState<PublicApiKey | null>(null);
   const [revoking, setRevoking] = useState(false);
 
-  const selectedProfile =
-    profileId === UNBOUND
-      ? null
-      : (profiles.find((profile) => profile.id === profileId) ?? null);
-  const profileUnavailable = profileId !== UNBOUND && !selectedProfile;
+  const selectedProfile = profiles.find((profile) => profile.id === profileId);
+
+  function openCreate() {
+    setProfileId(profiles.find((profile) => profile.isDefault)?.id ?? profiles[0]?.id ?? "");
+    setCreateOpen(true);
+  }
 
   async function createKey(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (creating || profileUnavailable) return;
+    if (creating || !selectedProfile) return;
     setCreating(true);
     try {
       const data = await api<{ key: PublicApiKey; token: string }>(
@@ -110,18 +111,15 @@ export function ApiKeysPanel({ profiles, ownerId }: ApiKeysPanelProps) {
           method: "POST",
           body: JSON.stringify({
             name: name.trim(),
-            ...(profileId !== UNBOUND && { profileId }),
-            ...(validForSeconds !== "Permanent" && {
-              expiresInSeconds: Number(validForSeconds),
-            }),
+            profileId: selectedProfile.id,
+            expiresInSeconds: Number(validForSeconds),
           }),
         },
       );
       void client.invalidateQueries({ queryKey });
       setIssuedToken(data.token);
       setName("");
-      setProfileId(UNBOUND);
-      setValidForSeconds("Permanent");
+      setValidForSeconds(String(DEFAULT_API_KEY_EXPIRATION_SECONDS));
       setCreateOpen(false);
     } catch (caught) {
       toast.error(messageOf(caught));
@@ -164,7 +162,7 @@ export function ApiKeysPanel({ profiles, ownerId }: ApiKeysPanelProps) {
             Bearer tokens for programmatic access to the v1 API.
           </CardDescription>
           <CardAction>
-            <Button type="button" onClick={() => setCreateOpen(true)} ref={createTrigger} disabled={loading}>
+            <Button type="button" onClick={openCreate} ref={createTrigger} disabled={loading}>
               <PlusIcon data-icon="inline-start" />
               Create key
             </Button>
@@ -241,32 +239,35 @@ export function ApiKeysPanel({ profiles, ownerId }: ApiKeysPanelProps) {
                 <FieldLabel htmlFor="api-key-name">Name</FieldLabel>
                 <Input id="api-key-name" value={name} onChange={(event) => setName(event.target.value)} required maxLength={80} autoComplete="off" />
               </Field>
-              <Field>
+              <Field data-invalid={!selectedProfile || undefined}>
                 <FieldLabel id="api-key-profile">Profile</FieldLabel>
-                <Select value={profileId} onValueChange={(value) => value !== null && setProfileId(value)}>
-                  <SelectTrigger className="w-full" aria-labelledby="api-key-profile" aria-describedby="api-key-profile-help" aria-invalid={profileUnavailable}>
+                <Select value={profileId} disabled={profiles.length === 0} onValueChange={(value) => value !== null && setProfileId(value)}>
+                  <SelectTrigger className="w-full" aria-labelledby="api-key-profile" aria-describedby="api-key-profile-help" aria-invalid={!selectedProfile}>
                     <SelectValue>
-                      {selectedProfile?.name ?? (profileUnavailable ? "Unavailable profile" : "Any enabled profile")}
+                      {selectedProfile?.name ?? "Select a profile"}
                     </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value={UNBOUND}>Any enabled profile</SelectItem>
-                    {profiles.map((profile) => (
-                      <SelectItem key={profile.id} value={profile.id}>{profile.name} · {profile.bucket}</SelectItem>
-                    ))}
+                    <SelectGroup>
+                      {profiles.map((profile) => (
+                        <SelectItem key={profile.id} value={profile.id}>{profile.name} · {profile.bucket}</SelectItem>
+                      ))}
+                    </SelectGroup>
                   </SelectContent>
                 </Select>
                 <FieldDescription id="api-key-profile-help">
-                  {profileUnavailable
-                    ? "This profile is no longer available. Choose a profile to continue."
-                    : "An unbound key can use any of your enabled profiles."}
+                  {profiles.length === 0
+                    ? "Add an OSS profile to create an API key."
+                    : !selectedProfile
+                      ? "Choose an enabled profile to continue."
+                      : "This key can access only the selected profile."}
                 </FieldDescription>
               </Field>
-              <ValidityField value={validForSeconds} onValueChange={setValidForSeconds} />
+              <ValidityField value={validForSeconds} onValueChange={setValidForSeconds} allowPermanent={false} />
             </FieldGroup>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setCreateOpen(false)} disabled={creating}>Cancel</Button>
-              <Button type="submit" disabled={creating || profileUnavailable || !name.trim()}>
+              <Button type="submit" disabled={creating || !selectedProfile || !name.trim()}>
                 {creating && <Loader2Icon className="animate-spin" data-icon="inline-start" />} Create
               </Button>
             </DialogFooter>

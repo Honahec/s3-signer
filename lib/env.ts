@@ -58,6 +58,9 @@ export function getAppConfig() {
     oidcClientId: readEnv("OIDC_CLIENT_ID"),
     oidcClientSecret: readEnv("OIDC_CLIENT_SECRET"),
     oidcAdminGroups: parseList(readEnv("OIDC_ADMIN_GROUPS")),
+    pocketIdApiKey: readOptionalEnv("POCKET_ID_API_KEY"),
+    oidcAccessAdminToken: readOptionalEnv("OIDC_ACCESS_ADMIN_TOKEN"),
+    oidcAccessRecheckSeconds: Math.min(readNumberEnv("OIDC_ACCESS_RECHECK_SECONDS", 300), 86400),
     publicAppUrl: readEnv("PUBLIC_APP_URL", DEFAULT_APP_URL).replace(/\/$/, ""),
     publicDownloadBaseUrl: readEnv(
       "PUBLIC_DOWNLOAD_BASE_URL",

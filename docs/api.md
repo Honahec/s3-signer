@@ -5,12 +5,20 @@
 Application endpoints, including authentication and public downloads, accept only GET and/or POST. Other methods receive HTTP 405. Use GET to check health. A HEAD request to a download link does not consume a download.
 
 Open **API Key** in the signed-in dashboard to create, copy, or revoke a key.
-You can bind it to one OSS profile or set an expiration. Save the `s3s_…` token
-when you create it; the dashboard only shows its prefix after that.
+Each new key is bound to one enabled OSS profile and expires after 30 days by
+default. Save the `s3s_…` token at creation. The dashboard shows its prefix thereafter.
 
 Key management uses the web OIDC session. `GET /api/api-keys` lists non-revoked
-keys, `POST /api/api-keys` takes `name` and optional `profileId` and
-`expiresInSeconds`, and `POST /api/api-keys/:id/revoke` revokes a key immediately.
+keys. `POST /api/api-keys` takes `name` and optional `profileId` and
+`expiresInSeconds`. Omitting `profileId` selects the owner's enabled default
+profile. If there is no such profile, pass the UUID of an enabled profile owned
+by the same user. `POST /api/api-keys/:id/revoke` revokes a key immediately.
+Keys issued before this change keep their original expiration and profile scope.
+
+For CI, set up a dedicated Pocket ID account with access to S3 Signer. Give
+that account a separate OSS profile with bucket permissions scoped to the job.
+Issue a short-lived key for that profile and store it in the CI secret store.
+Use a new key for each rotation and revoke the outgoing key once jobs are updated.
 
 The dashboard updates a profile with `POST /api/oss-profiles/:id`, disables it
 with `POST /api/oss-profiles/:id/disable`, and deletes a link with
@@ -30,8 +38,8 @@ Both creation endpoints return `201 { url, link }`. `validForSeconds` defaults
 to `86400`; send `null` for a permanent link. `maxDownloads` and
 `downloadFilename` are optional.
 
-For a bound key, omit `profile` to use the bound profile; a different UUID or
-name returns `403`. An unbound key uses the owner's active default when `profile`
+For a bound key, omit `profile` to use the bound profile. A different UUID or
+name returns `403`. A previously issued unbound key uses the owner's active default when `profile`
 is omitted. Otherwise pass an active profile's UUID or exact name. Ambiguous
 names return `409`; use a UUID instead. Missing or disabled profiles return
 `404`. Link status and deletion are limited to the key owner's links and, for

@@ -7,6 +7,7 @@ This version has breaking changes — APIs, conventions, and file structure may 
 ## Working on S3 Signer
 
 - Route handlers in `app/` authenticate and parse HTTP input. Every application endpoint accepts only GET and/or POST, including authentication and public downloads. Use GET for reads and POST for mutations. Override Next.js’s automatic HEAD and OPTIONS handlers with the route’s 405 response. Shared server operations belong in `lib/`; preserve owner and profile scoping.
+- Keep Pocket ID access checks, owner suspension, and session invalidation in the shared server code. Document revocation settings and operator commands in both operations guides.
 - Compose dashboard controls from the Base UI components in `components/ui/`. Keep generation, history, profiles and API keys in their dashboard panels. Cache only public key metadata under the signed-in user’s query key. Check keyboard operation, narrow layouts and error states when changing interactions.
 - After every UI change, deliver the browser screenshots in a standalone HTML gallery linked from the final handoff. Show each affected page and changed interaction state using sample data. Include desktop and narrow-screen renders when the layout changes.
 - Use pnpm and follow [the development guide](docs/development.md). Run `pnpm check` before shipping. Use generated credentials and isolated test storage.

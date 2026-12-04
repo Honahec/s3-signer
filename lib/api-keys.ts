@@ -3,7 +3,9 @@ import "server-only";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { z } from "zod";
 import { HttpError, jsonError } from "@/lib/api";
-import { query } from "@/lib/db";
+import { query, withTransaction } from "@/lib/db";
+import { getAppConfig } from "@/lib/env";
+import { lockOidcUser } from "@/lib/oidc-user-access";
 import type { PublicApiKey } from "@/lib/types";
 import type { createApiKeySchema } from "@/lib/validators";
 
@@ -35,31 +37,38 @@ export async function listApiKeys(ownerSub: string) {
 
 export async function createApiKey(
   ownerSub: string,
-  { name, profileId, expiresInSeconds }: z.infer<typeof createApiKeySchema>
+  sessionVersion: number,
+  { name, profileId, expiresInSeconds }: z.infer<typeof createApiKeySchema>,
 ) {
-  const expiresAt = expiresInSeconds === undefined
-    ? null
-    : new Date(Date.now() + expiresInSeconds * 1000);
-  if (expiresAt && !Number.isFinite(expiresAt.getTime())) {
+  const expiresAt = new Date(Date.now() + expiresInSeconds * 1000);
+  if (!Number.isFinite(expiresAt.getTime())) {
     throw new HttpError(400, "API key expiration is out of range");
   }
 
   const token = `s3s_${randomBytes(32).toString("base64url")}`;
-  const { rows: [key] } = await query<ApiKeyRow>(
-    `WITH created AS (
-       INSERT INTO api_keys (id, owner_sub, name, key_prefix, key_hash, profile_id, expires_at)
-       SELECT $1, $2, $3, $4, $5, $6::uuid, $7
-       WHERE $6::uuid IS NULL OR EXISTS (
-         SELECT 1 FROM oss_profiles WHERE id = $6 AND owner_sub = $2 AND disabled_at IS NULL
+  const { oidcIssuer, oidcClientId } = getAppConfig();
+  const key = await withTransaction(async (client) => {
+    const access = await lockOidcUser(client, [oidcIssuer, oidcClientId, ownerSub]);
+    if (access.status !== "active" || access.session_version !== sessionVersion) {
+      throw new HttpError(401, "Unauthorized");
+    }
+    const { rows: [created] } = await client.query<ApiKeyRow>(
+      `WITH created AS (
+         INSERT INTO api_keys (id, owner_sub, name, key_prefix, key_hash, profile_id, expires_at)
+         SELECT $1, $2, $3, $4, $5, id, $7
+         FROM oss_profiles
+         WHERE owner_sub = $2 AND disabled_at IS NULL
+           AND (id = $6::uuid OR ($6::uuid IS NULL AND is_default))
+         RETURNING *
        )
-       RETURNING *
-     )
-     SELECT ${keyMetadata}
-     FROM created k LEFT JOIN oss_profiles p ON p.id = k.profile_id`,
-    [randomUUID(), ownerSub, name, token.slice(0, 12), hashToken(token), profileId ?? null, expiresAt]
-  );
+       SELECT ${keyMetadata}
+       FROM created k JOIN oss_profiles p ON p.id = k.profile_id`,
+      [randomUUID(), ownerSub, name, token.slice(0, 12), hashToken(token), profileId ?? null, expiresAt],
+    );
+    return created;
+  });
   if (!key) {
-    throw new HttpError(404, "OSS profile not found");
+    throw new HttpError(404, profileId ? "OSS profile not found" : "No default OSS profile");
   }
   return { key, token };
 }
@@ -86,12 +95,17 @@ export async function requireApiKey(request: Request) {
     throw new HttpError(401, "Invalid or missing API key");
   }
 
+  const { oidcIssuer, oidcClientId } = getAppConfig();
   const { rows: [key] } = await query<ApiKeyScope>(
-    `UPDATE api_keys SET last_used_at = clock_timestamp()
+    `UPDATE api_keys k SET last_used_at = clock_timestamp()
      WHERE key_hash = $1 AND revoked_at IS NULL
        AND (expires_at IS NULL OR expires_at > clock_timestamp())
+       AND NOT EXISTS (
+         SELECT 1 FROM oidc_user_access a
+         WHERE a.issuer = $2 AND a.client_id = $3 AND a.owner_sub = k.owner_sub AND a.status <> 'active'
+       )
      RETURNING owner_sub AS "ownerSub", profile_id AS "profileId"`,
-    [hashToken(token)]
+    [hashToken(token), oidcIssuer, oidcClientId]
   );
   if (!key) {
     throw new HttpError(401, "Invalid or missing API key");

@@ -6,6 +6,7 @@ import type { JWT } from "next-auth/jwt";
 import { HttpError } from "@/lib/api";
 import { getDevBypassUser } from "@/lib/dev-auth";
 import { getAppConfig } from "@/lib/env";
+import { isCurrentSession, startOidcSession } from "@/lib/oidc-user-access";
 
 interface PocketIdProfile extends Profile {
   preferred_username?: string;
@@ -72,14 +73,22 @@ export function getAuthOptions(): NextAuthOptions {
       },
     ],
     callbacks: {
-      async signIn({ profile }) {
-        return hasAdminGroup(profileGroups(profile as PocketIdProfile));
+      async signIn({ profile, user }) {
+        const pocketProfile = profile as PocketIdProfile | undefined;
+        if (!pocketProfile?.sub || !hasAdminGroup(profileGroups(pocketProfile))) return false;
+        const version = await startOidcSession(config, pocketProfile.sub);
+        if (version === null) return false;
+        user.oidcSessionVersion = version;
+        return true;
       },
       async jwt({ token, profile, user }) {
         const pocketProfile = profile as PocketIdProfile | undefined;
-        if (pocketProfile?.sub) {
+        if (pocketProfile?.sub && user) {
           token.sub = pocketProfile.sub;
           token.groups = profileGroups(pocketProfile);
+          token.oidcIssuer = config.oidcIssuer;
+          token.oidcClientId = config.oidcClientId;
+          token.oidcSessionVersion = user.oidcSessionVersion;
         }
         if (user?.name) {
           token.name = user.name;
@@ -87,6 +96,14 @@ export function getAuthOptions(): NextAuthOptions {
         return token;
       },
       async session({ session, token }) {
+        if (!token.sub || !hasAdminGroup(token.groups ?? []) ||
+          (token.oidcIssuer !== undefined && token.oidcIssuer !== config.oidcIssuer) ||
+          (token.oidcClientId !== undefined && token.oidcClientId !== config.oidcClientId) ||
+          !(await isCurrentSession(
+            [config.oidcIssuer, config.oidcClientId, token.sub], token.oidcSessionVersion ?? 0
+          ))) {
+          return { expires: session.expires };
+        }
         return attachTokenToSession(session, token);
       },
     },
@@ -97,6 +114,7 @@ function attachTokenToSession(session: Session, token: JWT) {
   if (session.user) {
     session.user.id = token.sub ?? "";
     session.user.groups = Array.isArray(token.groups) ? token.groups : [];
+    session.user.oidcSessionVersion = token.oidcSessionVersion;
   }
 
   return session;
@@ -113,20 +131,21 @@ export async function requireUser() {
 
 export async function requireSessionUser() {
   const session = await getServerSession(getAuthOptions());
-  const userId = session?.user?.id;
+  const user = session?.user;
 
-  if (!userId) {
+  if (!user?.id) {
     throw new HttpError(401, "Unauthorized");
   }
 
-  if (!hasAdminGroup(session.user.groups ?? [])) {
+  if (!hasAdminGroup(user.groups ?? [])) {
     throw new HttpError(403, "Forbidden");
   }
 
   return {
-    id: userId,
-    name: session.user.name ?? session.user.email ?? "User",
-    email: session.user.email ?? null,
-    groups: session.user.groups ?? [],
+    id: user.id,
+    name: user.name ?? user.email ?? "User",
+    email: user.email ?? null,
+    groups: user.groups ?? [],
+    oidcSessionVersion: user.oidcSessionVersion ?? 0,
   };
 }

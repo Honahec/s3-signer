@@ -21,6 +21,27 @@ docker compose pull app
 docker compose up -d app
 ```
 
+## 撤销访问权限
+
+使用 Pocket ID v2.17 或更新版本。在 Pocket ID 中限制 S3 Signer 客户端只能由 `OIDC_ADMIN_GROUPS` 中的组访问，并将 **Back-Channel Logout URL** 设为 `{PUBLIC_APP_URL}/api/auth/backchannel-logout`。Pocket ID 需要能访问这个 URL。[Pocket ID 发布说明](https://github.com/pocket-id/pocket-id/releases/tag/v2.17.0)
+
+将 `POCKET_ID_API_KEY` 设置为具有 `users:read` 和 `oidc-clients:read` 权限的 Pocket ID API key，然后重新部署 S3 Signer。应用验证通知签名后结束该用户的网页会话，再检查用户当前的客户端授权和组权限，确认停权后撤销其全部 key。用户失去最后一个允许组或主动撤销授权时会触发检查。需要停止公开下载时，可删除短链或停用相应 profile。
+
+S3 Signer 在启动时及之后每隔 `OIDC_ACCESS_RECHECK_SECONDS` 核对一次访问权限，默认间隔为 300 秒。Pocket ID 查询失败时应用会记录日志并重试。查询尚未恢复时收到有效的登出通知，应用会在核对完成前暂停该用户的 key。权限恢复后，用户需要重新登录并创建新 key。
+
+### 在应用中停用或恢复用户
+
+用 `openssl rand -hex 32` 生成独立的运维凭据并配置到 `OIDC_ACCESS_ADMIN_TOKEN`。在请求中填写目标用户的 OIDC `sub`。停用操作在同一个事务中结束其网页会话并撤销 key，响应中的 `revokedKeys` 为本次撤销数量。
+
+```bash
+curl -fsS "$PUBLIC_APP_URL/api/ops/oidc-access" \
+  -H "Authorization: Bearer $OIDC_ACCESS_ADMIN_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"sub":"<oidc-sub>","action":"suspend"}'
+```
+
+发送 `"action":"resume"` 可解除本地停用，用户仍需重新完成授权登录。若停权范围也涵盖用户已分享的公开链接，还需撤销相应短链。
+
 ## OSS RAM 权限
 
 给应用保存的 OSS AccessKey 授予目标桶和对象所需的权限。

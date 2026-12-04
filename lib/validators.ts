@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DEFAULT_API_KEY_EXPIRATION_SECONDS } from "@/lib/api-key-policy";
 import { ARCHIVE_LAYOUTS } from "@/lib/archive-layout";
 
 const urlSchema = z
@@ -82,7 +83,7 @@ export const createV1ArchiveSchema = createArchiveSchema
 export const createApiKeySchema = z.strictObject({
   name: z.string().trim().min(1).max(80),
   profileId: z.uuid().optional(),
-  expiresInSeconds: z.number().int().positive().optional(),
+  expiresInSeconds: z.number().int().positive().default(DEFAULT_API_KEY_EXPIRATION_SECONDS),
 });
 
 export const listObjectsSchema = z.object({

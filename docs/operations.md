@@ -21,6 +21,45 @@ docker compose pull app
 docker compose up -d app
 ```
 
+## Revoke access
+
+Use Pocket ID v2.17 or later. Restrict the S3 Signer client in Pocket ID to
+the same groups listed in `OIDC_ADMIN_GROUPS` and set its **Back-Channel
+Logout URL** to `{PUBLIC_APP_URL}/api/auth/backchannel-logout`. The URL must
+be reachable from Pocket ID. [Pocket ID release notes](https://github.com/pocket-id/pocket-id/releases/tag/v2.17.0)
+
+Set `POCKET_ID_API_KEY` to a Pocket ID API key scoped to `users:read` and
+`oidc-clients:read`, then redeploy S3 Signer. The app verifies each signed
+notification and ends the affected user's web sessions. It checks the
+user's current client authorization and group membership before revoking
+all of that user's keys. Losing the last eligible group or revoking consent
+triggers this check. Public downloads can be stopped by deleting their
+links or disabling the relevant profile.
+
+S3 Signer checks access at startup and after each
+`OIDC_ACCESS_RECHECK_SECONDS` interval (300 by default). A failed Pocket ID
+lookup is logged and retried. If a signed logout arrives before the lookup
+recovers, the affected user's keys are blocked while the check is pending.
+A user whose access has been restored signs in again and creates new keys.
+
+### Suspend or resume a user locally
+
+Set `OIDC_ACCESS_ADMIN_TOKEN` to an independent operator secret generated
+with `openssl rand -hex 32`. Use the affected user's OIDC `sub` in the
+request. A suspension ends the user's web sessions and revokes their keys
+in the same transaction. The response includes the count in `revokedKeys`.
+
+```bash
+curl -fsS "$PUBLIC_APP_URL/api/ops/oidc-access" \
+  -H "Authorization: Bearer $OIDC_ACCESS_ADMIN_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"sub":"<oidc-sub>","action":"suspend"}'
+```
+
+Send `"action":"resume"` to clear the local suspension. The user must
+complete a fresh authorized sign-in. Revoke any public links separately
+when the access change also covers existing downloads.
+
 ## OSS RAM Permissions
 
 Grant the saved OSS access key only the bucket/object permissions needed by the
